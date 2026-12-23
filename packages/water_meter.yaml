@@ -1,0 +1,9 @@
+# The hot water meter (hot_water_meter_entity in tankwise-dial.yaml): a total in liters.
+# While it rises, the Shower screen shows the liters used.
+
+sensor:
+  - platform: homeassistant
+    id: ha_hot_water_meter
+    entity_id: ${hot_water_meter_entity}
+    on_value:
+      - lambda: twd::dial().set_meter(x, twd::now());

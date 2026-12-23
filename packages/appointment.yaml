@@ -1,0 +1,20 @@
+# The appointment edited on the Appointment screen (appointment_id in tankwise-dial.yaml).
+
+sensor:
+  - platform: homeassistant
+    id: ha_appointment_liters
+    entity_id: number.${tankwise_prefix}_${appointment_id}_liters
+    on_value:
+      - lambda: twd::dial().r.appt_liters = x;
+  - platform: homeassistant
+    id: ha_appointment_suggested_liters
+    entity_id: sensor.${tankwise_prefix}_${appointment_id}_suggested_liters
+    on_value:
+      - lambda: twd::dial().r.appt_suggested = x;
+
+text_sensor:
+  - platform: homeassistant
+    id: ha_appointment_time
+    entity_id: time.${tankwise_prefix}_${appointment_id}_time
+    on_value:
+      - lambda: twd::dial().r.appt_time_min = twd::parse_time_of_day(x.c_str());

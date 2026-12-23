@@ -1,0 +1,298 @@
+# Everything that comes from and goes to TankWise, through Home Assistant.
+#
+# Values are imported one by one; the plan is too big for that, so it is asked for with an
+# action whose response template returns only what the dial draws.
+# Home Assistant must allow the device to perform actions (see the README).
+
+substitutions:
+  tw: ${tankwise_prefix}
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+sensor:
+  - platform: homeassistant
+    id: ha_available_liters
+    entity_id: sensor.${tw}_available_liters
+    on_value:
+      - lambda: twd::dial().r.liters = x;
+  - platform: homeassistant
+    id: ha_available_liters_shower_temperature
+    entity_id: sensor.${tw}_available_liters
+    attribute: shower_temperature
+    on_value:
+      - lambda: twd::dial().r.shower_temp = x;
+  - platform: homeassistant
+    id: ha_available_liters_mains_water_temperature
+    entity_id: sensor.${tw}_available_liters
+    attribute: mains_water_temperature
+    on_value:
+      - lambda: twd::dial().r.mains_temp = x;
+  - platform: homeassistant
+    id: ha_available_liters_usable_factor
+    entity_id: sensor.${tw}_available_liters
+    attribute: usable_factor
+    on_value:
+      - lambda: twd::dial().r.usable_factor = x;
+  - platform: homeassistant
+    id: ha_outlet_temperature
+    entity_id: sensor.${tw}_outlet_temperature
+    on_value:
+      - lambda: twd::dial().r.outlet = x;
+  - platform: homeassistant
+    id: ha_tank_temperature
+    entity_id: sensor.${tw}_tank_temperature
+    on_value:
+      - lambda: twd::dial().r.tank_temp = x;
+  - platform: homeassistant
+    id: ha_tank_temperature_tank_volume_l
+    entity_id: sensor.${tw}_tank_temperature
+    attribute: tank_volume_l
+    on_value:
+      - lambda: twd::dial().r.volume = x;
+  - platform: homeassistant
+    id: ha_tank_temperature_inlet_temperature
+    entity_id: sensor.${tw}_tank_temperature
+    attribute: inlet_temperature
+    on_value:
+      - lambda: twd::dial().r.inlet = x;
+  - platform: homeassistant
+    id: ha_tank_temperature_lower_layer_temperature
+    entity_id: sensor.${tw}_tank_temperature
+    attribute: lower_layer_temperature
+    on_value:
+      - lambda: twd::dial().r.lower_layer = x;
+  - platform: homeassistant
+    id: ha_target_temperature
+    entity_id: sensor.${tw}_target_temperature
+    on_value:
+      - lambda: twd::dial().r.target = x;
+  - platform: homeassistant
+    id: ha_cutoff_temperature
+    entity_id: sensor.${tw}_cutoff_temperature
+    on_value:
+      - lambda: twd::dial().r.cutoff = x;
+  - platform: homeassistant
+    id: ha_heater_power
+    entity_id: sensor.${tw}_heater_power
+    on_value:
+      - lambda: twd::dial().r.heater_power = x;
+  - platform: homeassistant
+    id: ha_actuator_power_w
+    entity_id: sensor.${tw}_actuator
+    attribute: power_w
+    on_value:
+      - lambda: twd::dial().r.actuator_power = x;
+  # Where the ring starts when you turn it: the boost target set in TankWise
+  - platform: homeassistant
+    id: ha_boost_target
+    entity_id: number.${tw}_boost_target
+    on_value:
+      - lambda: twd::dial().r.boost_default = x;
+
+text_sensor:
+  - platform: homeassistant
+    id: ha_target_temperature_heating
+    entity_id: sensor.${tw}_target_temperature
+    attribute: heating
+    on_value:
+      - lambda: twd::dial().r.heating = twd::parse_bool(x.c_str());
+  - platform: homeassistant
+    id: ha_target_temperature_origin
+    entity_id: sensor.${tw}_target_temperature
+    attribute: origin
+    on_value:
+      - lambda: twd::dial().r.origin = twd::parse_origin(x.c_str());
+  - platform: homeassistant
+    id: ha_actuator
+    entity_id: sensor.${tw}_actuator
+    on_value:
+      - lambda: twd::dial().r.actuator = twd::parse_actuator(x.c_str());
+  - platform: homeassistant
+    id: ha_mode
+    entity_id: select.${tw}_mode
+    on_value:
+      - lambda: twd::dial().r.mode = twd::parse_mode(x.c_str());
+  - platform: homeassistant
+    id: ha_boost_active
+    entity_id: binary_sensor.${tw}_boost_active
+    on_value:
+      - lambda: twd::dial().r.boost_active = twd::parse_bool(x.c_str());
+  - platform: homeassistant
+    id: ha_plan_at_risk
+    entity_id: binary_sensor.${tw}_plan_at_risk
+    on_value:
+      - lambda: twd::dial().r.at_risk = twd::parse_bool(x.c_str());
+      - script.execute: fetch_plan
+  # Only watched to know when to ask for the plan again
+  - platform: homeassistant
+    id: ha_plan_computed_at
+    entity_id: sensor.${tw}_plan
+    attribute: computed_at
+    on_value:
+      - script.execute: fetch_plan
+  - platform: homeassistant
+    id: ha_next_heating
+    entity_id: sensor.${tw}_next_heating
+    on_value:
+      - script.execute: fetch_plan
+
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          twd::Dial &d = twd::dial();
+          bool was = d.connected();
+          // Connected means Home Assistant itself, not a log viewer
+          d.set_connected(api::global_api_server->is_connected(true));
+          auto t = id(ha_time).now();
+          d.set_time(t.is_valid(), t.timestamp, ESPTime::timezone_offset());
+          if (d.connected() && !was) id(fetch_plan)->execute();
+  - interval: 5min
+    then:
+      - script.execute: fetch_plan
+
+script:
+  # Orders from the dial. Nothing is sent, and nothing is kept for later, without connection.
+  - id: run_command
+    mode: queued
+    max_runs: 4
+    parameters:
+      type: int
+      value: float
+      mode: int
+    then:
+      - if:
+          condition:
+            api.connected:
+              state_subscription_only: true
+          then:
+            - lambda: |-
+                switch ((twd::Cmd) type) {
+                  case twd::Cmd::BOOST:
+                    id(ha_boost)->execute(value);
+                    break;
+                  case twd::Cmd::CANCEL_BOOST:
+                    id(ha_cancel_boost)->execute();
+                    break;
+                  case twd::Cmd::SET_MODE:
+                    id(ha_set_mode)->execute(twd::mode_option((twd::Mode) mode));
+                    break;
+                  case twd::Cmd::SET_LITERS:
+                    id(ha_set_liters)->execute(value);
+                    break;
+                  case twd::Cmd::FETCH_PLAN:
+                    id(fetch_plan)->execute();
+                    break;
+                }
+
+  - id: ha_boost
+    parameters:
+      temperature: float
+    then:
+      - homeassistant.action:
+          action: tankwise.boost
+          data:
+            config_entry_id: "${tankwise_entry_id}"
+            temperature: !lambda return temperature;
+          on_error:
+            - lambda: |-
+                ESP_LOGW("tankwise", "Boost refused: %s", error.c_str());
+                twd::dial().command_failed(twd::now());
+
+  - id: ha_cancel_boost
+    then:
+      - homeassistant.action:
+          action: tankwise.cancel_boost
+          data:
+            config_entry_id: "${tankwise_entry_id}"
+          on_error:
+            - lambda: |-
+                ESP_LOGW("tankwise", "Cancel refused: %s", error.c_str());
+                twd::dial().command_failed(twd::now());
+
+  - id: ha_set_mode
+    parameters:
+      option: string
+    then:
+      - homeassistant.action:
+          action: select.select_option
+          data:
+            entity_id: select.${tw}_mode
+            option: !lambda return option;
+          on_error:
+            - lambda: |-
+                ESP_LOGW("tankwise", "Mode refused: %s", error.c_str());
+                twd::dial().command_failed(twd::now());
+
+  - id: ha_set_liters
+    parameters:
+      liters: float
+    then:
+      - homeassistant.action:
+          action: number.set_value
+          data:
+            entity_id: number.${tw}_${appointment_id}_liters
+            value: !lambda return liters;
+          on_error:
+            - lambda: |-
+                ESP_LOGW("tankwise", "Liters refused: %s", error.c_str());
+                twd::dial().command_failed(twd::now());
+
+  # The plan, reduced in Home Assistant to what the dial draws: next heating (n), heatings
+  # (h: start, end, kWh, cost, rescue), appointment blocks (b: name, start, liters, expected
+  # temperature, at risk), hours with solar surplus (s: hour, kWh) and what will be missing
+  # (r: liters, when). Times are Unix timestamps.
+  - id: fetch_plan
+    mode: single
+    then:
+      - if:
+          condition:
+            api.connected:
+              state_subscription_only: true
+          then:
+            - homeassistant.action:
+                action: tankwise.get_plan
+                data:
+                  config_entry_id: "${tankwise_entry_id}"
+                capture_response: true
+                response_template: >-
+                  {%- set p = 'sensor.${tw}_plan' -%}
+                  {%- set ns = namespace(h=[], b=[], s=[], r=[]) -%}
+                  {%- for x in (state_attr(p, 'heatings') or [])[:16] -%}
+                  {%- set ns.h = ns.h + [[as_timestamp(x.start) | int, as_timestamp(x.end) | int, x.kwh, x.cost, 1 if x.rescue else 0]] -%}
+                  {%- endfor -%}
+                  {%- for x in (state_attr(p, 'blocks') or [])[:8] -%}
+                  {%- set ns.b = ns.b + [[x.name, as_timestamp(x.start) | int, x.liters, x.predicted_temperature, 1 if x.at_risk else 0]] -%}
+                  {%- endfor -%}
+                  {%- for k, v in ((state_attr(p, 'expected_surplus') or {}).items() | list)[:48] -%}
+                  {%- set ns.s = ns.s + [[as_timestamp(k) | int, v]] -%}
+                  {%- endfor -%}
+                  {%- for x in (state_attr(p, 'risks') or [])[:1] -%}
+                  {%- set ns.r = [x.missing_liters if x.missing_liters is number else -1, as_timestamp(x.start) | int] -%}
+                  {%- endfor -%}
+                  {{ {'n': as_timestamp(states('sensor.${tw}_next_heating'), 0) | int, 'h': ns.h, 'b': ns.b, 's': ns.s, 'r': ns.r} | tojson }}
+                on_success:
+                  - lambda: |-
+                      twd::Plan &p = twd::dial().plan;
+                      p.clear();
+                      p.next_heating = response["n"].as<long long>();
+                      for (JsonArrayConst h : response["h"].as<JsonArrayConst>())
+                        p.heatings.push_back({h[0].as<long long>(), h[1].as<long long>(), h[2].as<float>(),
+                                              h[3].as<float>(), h[4].as<int>() != 0});
+                      for (JsonArrayConst b : response["b"].as<JsonArrayConst>())
+                        p.blocks.push_back({b[0].as<std::string>(), b[1].as<long long>(), b[2].as<float>(),
+                                            b[3].as<float>(), b[4].as<int>() != 0});
+                      for (JsonArrayConst s : response["s"].as<JsonArrayConst>())
+                        p.surplus.push_back({s[0].as<long long>(), s[1].as<float>()});
+                      JsonArrayConst r = response["r"].as<JsonArrayConst>();
+                      if (r.size() == 2) {
+                        p.risk = true;
+                        p.risk_liters = r[0].as<float>() < 0 ? NAN : r[0].as<float>();
+                        p.risk_start = r[1].as<long long>();
+                      }
+                      p.valid = true;
+                on_error:
+                  - lambda: |-
+                      ESP_LOGW("tankwise", "Plan not received: %s", error.c_str());
