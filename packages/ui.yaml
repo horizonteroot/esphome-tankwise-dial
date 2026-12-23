@@ -1,0 +1,488 @@
+# The screens: fonts, LVGL widgets and the clock that moves everything.
+#
+# The picture (water, rings, logo) is drawn by dial/twd_render.h into one buffer; LVGL puts
+# the texts over it. What each screen says and when is decided in dial/twd_core.h.
+# This package has no hardware in it: the SDL preview (dev/preview.yaml) uses it as it is.
+
+substitutions:
+  # Durations ("60s", "500ms", "2min", "1h") and times ("22:00") as numbers for the code
+  screen_timeout_ms: ${ ((screen_timeout[:-2] | float) if screen_timeout.endswith('ms') else (screen_timeout[:-3] | float) * 60000 if screen_timeout.endswith('min') else (screen_timeout[:-1] | float) * 3600000 if screen_timeout.endswith('h') else (screen_timeout[:-1] | float) * 1000) | int }
+  boot_min_ms: ${ ((boot_min_time[:-2] | float) if boot_min_time.endswith('ms') else (boot_min_time[:-3] | float) * 60000 if boot_min_time.endswith('min') else (boot_min_time[:-1] | float) * 1000) | int }
+  boot_timeout_ms: ${ ((boot_timeout[:-2] | float) if boot_timeout.endswith('ms') else (boot_timeout[:-3] | float) * 60000 if boot_timeout.endswith('min') else (boot_timeout[:-1] | float) * 1000) | int }
+  shower_end_ms: ${ ((shower_end_delay[:-2] | float) if shower_end_delay.endswith('ms') else (shower_end_delay[:-3] | float) * 60000 if shower_end_delay.endswith('min') else (shower_end_delay[:-1] | float) * 1000) | int }
+  night_start_min: ${ (night_start.split(':')[0] | int) * 60 + (night_start.split(':')[1] | int) }
+  night_end_min: ${ (night_end.split(':')[0] | int) * 60 + (night_end.split(':')[1] | int) }
+  frame_ms: ${ (1000 / (animation_fps | int)) | int }
+
+esphome:
+  on_boot:
+    # After LVGL has created the widgets, before the first frame
+    - priority: 300
+      then:
+        - lambda: |-
+            twd::Config &c = twd::dial().cfg;
+            c.shower_liters = ${shower_liters};
+            c.has_meter = ${ 'true' if hot_water_meter_entity else 'false' };
+            c.has_appointment = ${ 'true' if appointment_id else 'false' };
+            c.appointment_name = "${appointment_name}";
+            c.decimal = '${decimal_separator}';
+            c.currency = "${currency}";
+            c.boot_min_ms = ${boot_min_ms};
+            c.boot_timeout_ms = ${boot_timeout_ms};
+            c.screen_timeout_ms = ${screen_timeout_ms};
+            c.shower_end_ms = ${shower_end_ms};
+            c.night_start_min = ${night_start_min};
+            c.night_end_min = ${night_end_min};
+            c.has_local_outlet = ${probe_outlet};
+            c.has_local_bottom = ${probe_tank};
+            c.has_local_inlet = ${probe_inlet};
+            twd::Strings &s = c.s;
+            s.connecting = "${t_connecting}";
+            s.outlet_fmt = "${t_outlet_fmt}";
+            s.showers = "${t_showers}";
+            s.next_heat_fmt = "${t_next_heat_fmt}";
+            s.heat_to = "${t_heat_to}";
+            s.n_showers_fmt = "${t_n_showers_fmt}";
+            s.starts_in_fmt = "${t_starts_in_fmt}";
+            s.press_cancel = "${t_press_cancel}";
+            s.to_fmt = "${t_to_fmt}";
+            s.solar_heat = "${t_solar_heat}";
+            s.free_ = "${t_free}";
+            s.shower = "${t_shower}";
+            s.left_fmt = "${t_left_fmt}";
+            s.plan = "${t_plan}";
+            s.grid = "${t_grid}";
+            s.solar = "${t_solar}";
+            s.rescue = "${t_rescue}";
+            s.slot_fmt = "${t_slot_fmt}";
+            s.heating_fmt = "${t_heating_fmt}";
+            s.liters_fmt = "${t_liters_fmt}";
+            s.reaches_fmt = "${t_reaches_fmt}";
+            s.until_fmt = "${t_until_fmt}";
+            s.suggested_fmt = "${t_suggested_fmt}";
+            s.outlet = "${t_outlet}";
+            s.bottom = "${t_bottom}";
+            s.inlet = "${t_inlet}";
+            s.mode = "${t_mode}";
+            s.mode_names[0] = "${t_mode_auto}";
+            s.mode_names[1] = "${t_mode_eco}";
+            s.mode_names[2] = "${t_mode_comfort}";
+            s.mode_names[3] = "${t_mode_holiday}";
+            s.mode_names[4] = "${t_mode_off}";
+            s.mode_names[5] = "${t_mode_shadow}";
+            s.mode_hints[0] = "${t_hint_auto}";
+            s.mode_hints[1] = "${t_hint_eco}";
+            s.mode_hints[2] = "${t_hint_comfort}";
+            s.mode_hints[3] = "${t_hint_holiday}";
+            s.mode_hints[4] = "${t_hint_off}";
+            s.mode_hints[5] = "${t_hint_shadow}";
+            s.press_select = "${t_press_select}";
+            s.short_by = "${t_short_by}";
+            s.for_fmt = "${t_for_fmt}";
+            s.turn_heat = "${t_turn_heat}";
+            s.offline = "${t_offline}";
+            s.at_outlet = "${t_at_outlet}";
+            s.read_only = "${t_read_only}";
+            s.not_applied = "${t_not_applied}";
+
+            twd::Ui &u = twd::ui();
+            u.gfx = id(w_gfx);
+            u.texts = id(w_texts);
+            u.top = id(w_top);
+            u.hero = id(w_hero);
+            u.unit = id(w_unit);
+            u.sub = id(w_sub);
+            u.foot = id(w_foot);
+            u.boot = id(w_boot);
+            u.status = id(w_status);
+            u.probes = id(w_probes);
+            u.probe_outlet = id(w_probe_outlet);
+            u.probe_bottom = id(w_probe_bottom);
+            u.probe_inlet = id(w_probe_inlet);
+            u.font92 = id(font_hero92).get_lv_font();
+            u.font70 = id(font_hero70).get_lv_font();
+            u.font66 = id(font_hero66).get_lv_font();
+            u.font56 = id(font_hero56).get_lv_font();
+            u.font43 = id(font_hero43).get_lv_font();
+            u.set_simple(2 - ${wave_detail});
+            u.begin();
+
+globals:
+  # A frame has reached the glass since the screen was turned on
+  - id: frame_drawn
+    type: bool
+    initial_value: "false"
+  # The light ring has to be set again (after a feedback flash)
+  - id: leds_stale
+    type: bool
+    initial_value: "true"
+
+# Barlow Semi Condensed (SIL Open Font License, see fonts/OFL.txt), with the characters of
+# English and Spanish. The biggest sizes only carry what a number needs.
+font:
+  - file: ${assets_dir}/BarlowSemiCondensed-Medium.ttf
+    id: font_foot
+    size: 17
+    bpp: 4
+    glyphs: &text_glyphs
+      - " !\"#$%&'()*+,-./0123456789:;<=>?@"
+      - "ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`"
+      - "abcdefghijklmnopqrstuvwxyz|~"
+      - "°€£¡¿ÁÉÍÓÚÜÑáéíóúüñ"
+  - file: ${assets_dir}/BarlowSemiCondensed-SemiBold.ttf
+    id: font_caption
+    size: 17
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-SemiBold.ttf
+    id: font_top
+    size: 18
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-SemiBold.ttf
+    id: font_sub
+    size: 22
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-SemiBold.ttf
+    id: font_unit
+    size: 34
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_title
+    size: 34
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_hero43
+    size: 43
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_hero56
+    size: 56
+    bpp: 4
+    glyphs: *text_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_probe38
+    size: 38
+    bpp: 4
+    glyphs: &number_glyphs " 0123456789,.:°-"
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_probe50
+    size: 50
+    bpp: 4
+    glyphs: *number_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_hero66
+    size: 66
+    bpp: 4
+    glyphs: *number_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_hero70
+    size: 70
+    bpp: 4
+    glyphs: *number_glyphs
+  - file: ${assets_dir}/BarlowSemiCondensed-Bold.ttf
+    id: font_hero92
+    size: 92
+    bpp: 4
+    glyphs: *number_glyphs
+
+lvgl:
+  id: lv
+  displays:
+    - main_display
+  buffer_size: 25%
+  resume_on_input: false
+  bg_color: 0x000000
+  default_font: font_top
+  on_draw_end:
+    - lambda: |-
+        twd::ui().frames++;
+        id(frame_drawn) = true;
+  style_definitions:
+    - id: st_plain
+      bg_opa: TRANSP
+      border_width: 0
+      outline_width: 0
+      shadow_width: 0
+      pad_all: 0
+      radius: 0
+    # Fonts only used from the code still have to be named here to be built for LVGL
+    - id: st_hero70
+      text_font: font_hero70
+    - id: st_hero66
+      text_font: font_hero66
+    - id: st_hero56
+      text_font: font_hero56
+    - id: st_hero43
+      text_font: font_hero43
+  widgets:
+    # The picture drawn by twd::Renderer
+    - obj:
+        id: w_gfx
+        styles: st_plain
+        x: 0
+        y: 0
+        width: 240
+        height: 240
+        scrollable: false
+        clickable: false
+    # Top line, big value with its unit, and two lines below. Each label is as wide as the
+    # round screen allows at its height; a longer text is shortened with dots.
+    - obj:
+        id: w_texts
+        styles: st_plain
+        x: 0
+        y: 0
+        width: 240
+        height: 240
+        scrollable: false
+        clickable: false
+        widgets:
+          - label:
+              id: w_top
+              align: CENTER
+              y: -77
+              width: 118
+              height: 22
+              text_font: font_top
+              text_align: CENTER
+              long_mode: DOT
+              text: ""
+          - obj:
+              styles: st_plain
+              align: CENTER
+              y: -16
+              width: SIZE_CONTENT
+              height: SIZE_CONTENT
+              scrollable: false
+              clickable: false
+              layout:
+                type: FLEX
+                flex_flow: ROW
+                flex_align_main: CENTER
+                flex_align_cross: CENTER
+                flex_align_track: CENTER
+                pad_column: 5
+              widgets:
+                - label:
+                    id: w_hero
+                    text_font: font_hero92
+                    text_letter_space: -2
+                    text: ""
+                - label:
+                    id: w_unit
+                    text_font: font_unit
+                    translate_y: 15
+                    text: ""
+          - label:
+              id: w_sub
+              align: CENTER
+              y: 44
+              width: 176
+              height: 27
+              text_font: font_sub
+              text_align: CENTER
+              long_mode: DOT
+              text: ""
+          - label:
+              id: w_foot
+              align: CENTER
+              y: 72
+              width: 130
+              height: 21
+              text_font: font_foot
+              text_align: CENTER
+              long_mode: DOT
+              text: ""
+    # Start-up: name and status under the logo
+    - obj:
+        id: w_boot
+        styles: st_plain
+        x: 0
+        y: 0
+        width: 240
+        height: 240
+        scrollable: false
+        clickable: false
+        widgets:
+          - label:
+              align: CENTER
+              y: 55
+              text_font: font_title
+              text_color: 0xFFFFFF
+              text: "TankWise"
+          - label:
+              id: w_status
+              align: CENTER
+              y: 84
+              text_font: font_foot
+              text_color: 0xB9D3FF
+              text: ""
+    # Probes: outlet on top, bottom and inlet below
+    - obj:
+        id: w_probes
+        styles: st_plain
+        x: 0
+        y: 0
+        width: 240
+        height: 240
+        scrollable: false
+        clickable: false
+        hidden: true
+        widgets:
+          - label:
+              align: CENTER
+              y: -61
+              text_font: font_caption
+              text_color: 0xFFFFFF
+              text: "${t_outlet}"
+          - label:
+              id: w_probe_outlet
+              align: CENTER
+              y: -26
+              text_font: font_probe50
+              text_color: 0xFFFFFF
+              text: ""
+          - label:
+              align: CENTER
+              x: -42
+              y: 23
+              text_font: font_caption
+              text_color: 0xFFFFFF
+              text: "${t_bottom}"
+          - label:
+              id: w_probe_bottom
+              align: CENTER
+              x: -42
+              y: 52
+              text_font: font_probe38
+              text_color: 0xFFFFFF
+              text: ""
+          - label:
+              align: CENTER
+              x: 42
+              y: 23
+              text_font: font_caption
+              text_color: 0xFFFFFF
+              text: "${t_inlet}"
+          - label:
+              id: w_probe_inlet
+              align: CENTER
+              x: 42
+              y: 52
+              text_font: font_probe38
+              text_color: 0xFFFFFF
+              text: ""
+
+interval:
+  # The clock of the dial: behaviour, orders, picture, backlight and light ring
+  - interval: ${frame_ms}ms
+    then:
+      - lambda: |-
+          twd::Dial &d = twd::dial();
+          twd::Ui &u = twd::ui();
+          uint32_t now = twd::now();
+          d.tick(now);
+
+          twd::Command c;
+          while (d.pop_command(c)) id(run_command)->execute((int) c.type, c.value, (int) c.mode);
+
+          static bool awake = true;
+          if (d.awake() != awake) {
+            awake = d.awake();
+            if (awake) {
+              // Draw first, light up after: see frame_drawn below
+              id(frame_drawn) = false;
+              u.invalidate();
+              id(lv).set_paused(false, false);
+            } else {
+              id(lv).set_paused(true, false);
+            }
+            id(leds_stale) = true;
+          }
+          const twd::Frame &f = d.frame();
+          if (awake) u.update(f, now);
+
+          static float backlight_now = -1.0f;
+          float backlight = f.backlight == twd::Backlight::OFF     ? 0.0f
+                            : f.backlight == twd::Backlight::NIGHT ? ${brightness_night} / 100.0f
+                                                                   : ${brightness_day} / 100.0f;
+          if (!id(frame_drawn)) backlight = 0.0f;
+          if (backlight != backlight_now) {
+            backlight_now = backlight;
+            id(set_backlight)->execute(backlight);
+          }
+
+          twd::Flash flash = d.pop_flash();
+          if (flash != twd::Flash::NONE && awake && ${feedback}) id(feedback_flash)->execute((int) flash);
+
+          static uint32_t led_now = 0;
+          static float led_level_now = -1.0f;
+          float led_level = f.led_level * ${led_brightness} / 100.0f;
+          if (!id(feedback_flash)->is_running() && (id(leds_stale) || f.led != led_now || led_level != led_level_now)) {
+            bool smooth = !id(leds_stale);
+            id(leds_stale) = false;
+            led_now = f.led;
+            led_level_now = led_level;
+            id(set_leds)->execute(((f.led >> 16) & 0xFF) / 255.0f, ((f.led >> 8) & 0xFF) / 255.0f, (f.led & 0xFF) / 255.0f,
+                                  led_level, smooth ? 300 : 0);
+          }
+
+script:
+  # A flash of the light ring, shorter than 100 ms, in place of a click or a buzz
+  - id: feedback_flash
+    mode: restart
+    parameters:
+      kind: int
+    then:
+      - lambda: |-
+          float level = ${led_brightness} / 100.0f;
+          if (level > 0.0f) level = std::min(1.0f, level * 2.0f + 0.2f);
+          switch ((twd::Flash) kind) {
+            case twd::Flash::ERROR:
+              id(set_leds)->execute(1.0f, 0.1f, 0.1f, level, 0);
+              break;
+            case twd::Flash::LIMIT:
+              id(set_leds)->execute(1.0f, 0.69f, 0.13f, level, 0);
+              break;
+            default:
+              id(set_leds)->execute(1.0f, 1.0f, 1.0f, level, 0);
+              break;
+          }
+      - delay: 70ms
+      - lambda: id(leds_stale) = true;
+
+switch:
+  # Turns the screen on and off, and always shows its real state. Turning it on while it is
+  # already on restarts the timeout (use it from a motion sensor, see the README).
+  - platform: template
+    id: display_switch
+    name: ${name_display}
+    icon: mdi:monitor
+    lambda: return twd::dial().awake();
+    turn_on_action:
+      - lambda: twd::dial().set_display(true, twd::now());
+    turn_off_action:
+      - lambda: twd::dial().set_display(false, twd::now());
+
+sensor:
+  - platform: template
+    id: frame_rate
+    name: ${name_frame_rate}
+    icon: mdi:speedometer
+    entity_category: diagnostic
+    disabled_by_default: true
+    unit_of_measurement: fps
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: |-
+      static uint32_t last = 0;
+      uint32_t frames = twd::ui().frames;
+      float fps = (frames - last) / 5.0f;
+      last = frames;
+      return fps;
