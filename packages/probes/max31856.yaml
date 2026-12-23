@@ -1,5 +1,6 @@
 # Thermocouple in the thermowell of the tank, read with a MAX31856 on its own slow SPI bus
 # (MOSI and CS go through the level shifter of the board, which is too slow for more).
+# CLK and MISO are wired straight to the ESP32-S3: MISO must never see more than 3.3 V.
 
 spi:
   - id: probe_spi

@@ -33,12 +33,12 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 - [ ] A touch does not count twice, and holding a finger down does not repeat.
 - [ ] Optional: with a more detailed log level, the touch coordinates match where you touch. *Otherwise: `touch_swap_xy`, `touch_mirror_x`, `touch_mirror_y`.*
 
-## 5. Light ring and power LED
+## 5. Light ring and board LED
 
 - [ ] The 5 LEDs light and take the colour of each screen (orange at rest, blue in a shower, yellow with solar...). *Wrong colours: `channel_colors` of the LED strip.*
 - [ ] The brightness is comfortable. *`led_brightness`.*
 - [ ] The flash on each press is visible but short.
-- [ ] The LED on GPIO40 is on with the screen and off with it. *If it is the other way round, invert that output.*
+- [ ] The LED of the board (GPIO40, lit by a low level) stays off at all times.
 
 ## 6. Frame rate
 
@@ -81,8 +81,8 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 ## 10. Probes (only if fitted)
 
 - [ ] 5 V and GND were measured on the breakout **before** connecting (see [wiring.md](wiring.md)).
-- [ ] The voltage on the 1-Wire line (FPC pin 5) with the pull-up fitted does not exceed 3.6 V.
-- [ ] The 5 V pins of the connector have voltage with the firmware running (GPIO2 high).
+- [ ] With nothing connected, FPC pin 5 idles at about 5 V (pins 5 to 8 have a level shifter on board V1.0). *At 3.3 V the board is another revision: do not pull the 1-Wire bus up to 5 V.*
+- [ ] The data output (SDO) of the MAX31856 board, measured before connecting it, never exceeds 3.3 V: FPC pins 3 and 4 go straight to the ESP32-S3.
 - [ ] The MAX31856 reads room temperature, and rises when you hold the tip.
 - [ ] Unplug the thermocouple: the sensor becomes unavailable within a minute, never 0.
 - [ ] Each DS18B20 has the right address (warm one with your hand).

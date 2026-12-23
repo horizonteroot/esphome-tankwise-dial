@@ -19,9 +19,12 @@ output:
       number: GPIO46
       ignore_strapping_warning: true
     frequency: 2000Hz
+  # The LED of the board lights with a low level. It is not used: it stays off.
   - platform: gpio
     id: power_led
-    pin: GPIO40
+    pin:
+      number: GPIO40
+      inverted: true
 
 light:
   # Off at boot: it is turned on once the first frame has been drawn, so there is no white flash
@@ -104,7 +107,7 @@ binary_sensor:
       - lambda: twd::dial().on_press(twd::now());
 
 script:
-  # level: 0 to 1. Also drives the power LED, which is off while the screen is off.
+  # level: 0 to 1
   - id: set_backlight
     mode: restart
     parameters:
@@ -115,7 +118,6 @@ script:
           call.set_state(level > 0.0f);
           if (level > 0.0f) call.set_brightness(level);
           call.perform();
-          id(power_led).set_state(level > 0.0f);
   # Colour (0 to 1 each) and level (0 to 1) of the light ring
   - id: set_leds
     mode: restart

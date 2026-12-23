@@ -6,7 +6,6 @@
 # happens to them, and a reading that is not valid is published as unavailable.
 
 packages:
-  probe_power: !include probes/${ 'power' if probe_tank == 'true' or probe_outlet == 'true' or probe_inlet == 'true' else 'none' }.yaml
   probe_tank: !include probes/${ 'max31856' if probe_tank == 'true' else 'none' }.yaml
   probe_bus: !include probes/${ 'one_wire' if probe_outlet == 'true' or probe_inlet == 'true' else 'none' }.yaml
   probe_outlet: !include probes/${ 'outlet' if probe_outlet == 'true' else 'none' }.yaml

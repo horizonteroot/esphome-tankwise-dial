@@ -30,10 +30,12 @@ The connector is small: use a breakout board for a 12-pin flat cable that matche
 ## Voltage levels
 
 - The ESP32-S3 works at **3.3 V** and its pins are **not 5 V tolerant**.
-- GPIO38 and GPIO39 go through a level shifter on the board, with 10 kΩ pull-ups. It is slow, which is why the MAX31856 has its own bus at 200 kHz.
-- The firmware drives GPIO2 high when any probe is enabled: it switches the 5 V of the board's connectors, which that level shifter needs.
-- Use a MAX31856 **breakout board with its own regulator and level shifting** (the common ones accept 3 to 5 V). Its data output (SDO) then idles at 3.3 V, which is what GPIO12 needs. **If the SDO pin of your board swings to 5 V, do not connect it directly to GPIO12**: measure it first.
-- The 1-Wire bus is the point to be most careful with. The design calls for a 4.7 kΩ pull-up to the 5 V pin, because the connector has no 3.3 V pin. Before connecting the DS18B20 probes, **measure the voltage on FPC pin 5 with the pull-up fitted**: if it idles above 3.6 V, GPIO44 has no level shifting on your unit, and the pull-up must go to 3.3 V instead (for example to the 3.3 V output of the MAX31856 board, if it has one). This has not been verified on hardware.
+- **FPC pins 5, 6, 7 and 8 (GPIO44, GPIO43, GPIO39, GPIO38) go through a level shifter** on the board (schematic V1.0: one BSN20 per line, with 10 kΩ to 3.3 V on the ESP32 side and 10 kΩ to 5 V on the connector side). On the connector they are 5 V signals. The shifter is slow, which is why the MAX31856 has its own bus at 200 kHz.
+- **FPC pins 3 and 4 (GPIO4, GPIO12) are wired straight to the ESP32-S3: never put more than 3.3 V on them.**
+- FPC pins 1 and 2 are 5 V straight from the supply of the board. They do not depend on any GPIO (GPIO2 only switches the 5 V of the separate UART and I2C connectors, which this project does not use).
+- Use a MAX31856 **breakout board with its own regulator and level shifting** (the common ones accept 3 to 5 V). Its data output (SDO) is then a 3.3 V signal, which is what GPIO12 needs, since that pin has no level shifter. **If the SDO pin of your board swings to 5 V, do not connect it to GPIO12**: measure it first, with the board powered and nothing else connected.
+- The 1-Wire bus (FPC pin 5) is on the 5 V side of the level shifter, so its 4.7 kΩ pull-up goes to 5 V (FPC pin 1 or 2) and the DS18B20 probes are powered at 5 V.
+- All of this is from the V1.0 schematic. **Your board may be another revision: measure before connecting**, as explained at the top. With the display powered and nothing connected, pins 1 and 2 must read 5 V against pins 11 and 12, and pin 5 must idle at about 5 V. If it idles at 3.3 V your board has no level shifter there: do not pull the 1-Wire bus up to 5 V, and check the schematic of your revision before going on.
 
 ## Tank probe: thermocouple and MAX31856
 
@@ -58,7 +60,7 @@ The connector is small: use a breakout board for a 12-pin flat cable that matche
 | VDD (red) | 5 V (FPC 1 or 2) |
 | GND (black) | GND (FPC 11 or 12) |
 | DATA (yellow) | FPC 5 (GPIO44), both probes on the same wire |
-| 4.7 kΩ resistor | Between DATA and the supply (read *Voltage levels* above first) |
+| 4.7 kΩ resistor | Between DATA and 5 V |
 
 - Strap each probe to its pipe (hot outlet, cold inlet) close to the tank, with good contact, and cover it with pipe insulation. A probe in the air reads the room.
 - With **one** probe, leave its address at `0x0`.
