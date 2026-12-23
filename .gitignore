@@ -1,0 +1,12 @@
+# Your own secrets: never publish them
+secrets.yaml
+# ESPHome build folder
+.esphome/
+# Local tools
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+# Single screens written by dev/screenshots.py: only the sheet is used by the README
+docs/images/*
+!docs/images/screens.png
