@@ -1,0 +1,6 @@
+# 1-Wire bus of the DS18B20 probes, on GPIO44 with a 4.7 kOhm pull-up (see docs/wiring.md).
+
+one_wire:
+  - platform: gpio
+    id: probe_bus
+    pin: GPIO44

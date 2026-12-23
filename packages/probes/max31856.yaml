@@ -1,0 +1,31 @@
+# Thermocouple in the thermowell of the tank, read with a MAX31856 on its own slow SPI bus
+# (MOSI and CS go through the level shifter of the board, which is too slow for more).
+
+spi:
+  - id: probe_spi
+    clk_pin: GPIO4
+    miso_pin: GPIO12
+    mosi_pin: GPIO38
+
+sensor:
+  - platform: max31856
+    id: probe_tank_sensor
+    name: ${name_probe_tank}
+    spi_id: probe_spi
+    cs_pin: GPIO39
+    data_rate: 200kHz
+    thermocouple_type: ${probe_tank_type}
+    mains_filter: 50Hz
+    update_interval: ${probe_interval}
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      # Out of range or silent = not available: never a zero, never the last value
+      - lambda: |-
+          if (std::isnan(x) || x < -20.0f || x > 150.0f) return NAN;
+          return x + (${probe_tank_offset});
+      - timeout: 60s
+    on_value:
+      - lambda: twd::dial().local_bottom = x;

@@ -1,0 +1,17 @@
+# DS18B20 on the cold water inlet pipe.
+
+sensor:
+  - platform: dallas_temp
+    id: probe_inlet_sensor
+    name: ${name_probe_inlet}
+    one_wire_id: probe_bus
+    address: ${probe_inlet_address}
+    update_interval: ${probe_interval}
+    filters:
+      # Out of range or silent = not available: never a zero, never the last value
+      - lambda: |-
+          if (std::isnan(x) || x < -20.0f || x > 110.0f) return NAN;
+          return x + (${probe_inlet_offset});
+      - timeout: 60s
+    on_value:
+      - lambda: twd::dial().local_inlet = x;

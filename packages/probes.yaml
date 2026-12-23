@@ -1,0 +1,13 @@
+# Optional external probes on the 12-pin FPC connector (see docs/wiring.md).
+#
+# Each probe is its own package, added only when its substitution in tankwise-dial.yaml is
+# "true" (probe_tank, probe_outlet, probe_inlet). With the three "false" nothing is added.
+# The probes do not depend on the screen or on Home Assistant: they keep measuring whatever
+# happens to them, and a reading that is not valid is published as unavailable.
+
+packages:
+  probe_power: !include probes/${ 'power' if probe_tank == 'true' or probe_outlet == 'true' or probe_inlet == 'true' else 'none' }.yaml
+  probe_tank: !include probes/${ 'max31856' if probe_tank == 'true' else 'none' }.yaml
+  probe_bus: !include probes/${ 'one_wire' if probe_outlet == 'true' or probe_inlet == 'true' else 'none' }.yaml
+  probe_outlet: !include probes/${ 'outlet' if probe_outlet == 'true' else 'none' }.yaml
+  probe_inlet: !include probes/${ 'inlet' if probe_inlet == 'true' else 'none' }.yaml
