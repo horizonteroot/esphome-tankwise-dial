@@ -1,0 +1,52 @@
+# The board, the network and the diagnostic sensors of the dial itself.
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# GPIO44 is the RX pin of UART0 and is used by the probes, so the log goes over USB.
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fallback access point, with a captive portal to enter other WiFi credentials
+  ap:
+    password: !secret ap_password
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+  # Without Home Assistant the dial shows Offline and keeps trying: it never restarts for it
+  reboot_timeout: 0s
+
+# Updates over WiFi, encrypted and authenticated with the same key as the API
+ota:
+  - platform: esphome
+    encryption: {}
+
+sensor:
+  - platform: internal_temperature
+    name: ${name_chip_temperature}
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: wifi_signal
+    name: ${name_wifi_signal}
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: uptime
+    name: ${name_uptime}
+    entity_category: diagnostic
+    update_interval: 60s

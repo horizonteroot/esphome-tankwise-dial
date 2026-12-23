@@ -1,0 +1,138 @@
+# Elecrow CrowPanel 1.28" Rotary Display: screen, touch, ring, button and lights.
+# Pins from the manufacturer's schematic (v1.0). GPIO3, GPIO45 and GPIO46 are strapping pins:
+# they are only read or driven after boot, which is safe.
+
+spi:
+  - id: lcd_spi
+    clk_pin: GPIO10
+    mosi_pin: GPIO11
+
+i2c:
+  - id: touch_i2c
+    sda: GPIO6
+    scl: GPIO7
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+    frequency: 2000Hz
+  - platform: gpio
+    id: power_led
+    pin: GPIO40
+
+light:
+  # Off at boot: it is turned on once the first frame has been drawn, so there is no white flash
+  - platform: monochromatic
+    id: backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+    internal: true
+  - platform: esp32_rmt_led_strip
+    id: led_ring
+    pin: GPIO48
+    num_leds: 5
+    chipset: WS2812
+    channel_colors: GRB
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+    internal: true
+
+display:
+  - platform: mipi_spi
+    id: main_display
+    model: GC9A01A
+    spi_id: lcd_spi
+    cs_pin: GPIO9
+    dc_pin:
+      number: GPIO3
+      ignore_strapping_warning: true
+    reset_pin: GPIO14
+    # 3.3 V supply of the screen: it must be on before the screen is initialised
+    enable_pin: GPIO1
+    invert_colors: ${display_invert_colors}
+    color_order: ${display_color_order}
+    data_rate: ${display_spi_speed}
+
+touchscreen:
+  - platform: cst816
+    id: touch
+    i2c_id: touch_i2c
+    interrupt_pin: GPIO5
+    reset_pin: GPIO13
+    transform:
+      swap_xy: ${touch_swap_xy}
+      mirror_x: ${touch_mirror_x}
+      mirror_y: ${touch_mirror_y}
+    # A touch anywhere is the same as pressing the ring
+    on_touch:
+      - lambda: twd::dial().on_press(twd::now());
+
+sensor:
+  - platform: rotary_encoder
+    id: ring
+    internal: true
+    pin_a:
+      number: GPIO45
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    pin_b:
+      number: GPIO42
+      mode: INPUT_PULLUP
+    resolution: ${ring_resolution}
+    on_clockwise:
+      - lambda: |-
+          twd::dial().on_turn(${ring_reversed} ? -1 : 1, twd::now());
+    on_anticlockwise:
+      - lambda: |-
+          twd::dial().on_turn(${ring_reversed} ? 1 : -1, twd::now());
+
+binary_sensor:
+  - platform: gpio
+    id: ring_button
+    internal: true
+    pin:
+      number: GPIO41
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 15ms
+    on_press:
+      - lambda: twd::dial().on_press(twd::now());
+
+script:
+  # level: 0 to 1. Also drives the power LED, which is off while the screen is off.
+  - id: set_backlight
+    mode: restart
+    parameters:
+      level: float
+    then:
+      - lambda: |-
+          auto call = id(backlight).make_call();
+          call.set_state(level > 0.0f);
+          if (level > 0.0f) call.set_brightness(level);
+          call.perform();
+          id(power_led).set_state(level > 0.0f);
+  # Colour (0 to 1 each) and level (0 to 1) of the light ring
+  - id: set_leds
+    mode: restart
+    parameters:
+      red: float
+      green: float
+      blue: float
+      level: float
+      fade_ms: int
+    then:
+      - lambda: |-
+          auto call = id(led_ring).make_call();
+          bool on = level > 0.004f && (red + green + blue) > 0.0f;
+          call.set_state(on);
+          if (on) {
+            call.set_rgb(red, green, blue);
+            call.set_brightness(level);
+          }
+          call.set_transition_length(fade_ms);
+          call.perform();

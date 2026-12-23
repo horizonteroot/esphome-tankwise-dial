@@ -1,0 +1,116 @@
+# =====================================================================
+#  TankWise Dial 0.1.0: a round display with a rotary ring for a water heater managed by
+#  TankWise (https://github.com/horizonteroot/ha-tankwise), for ESPHome.
+#
+#  Hardware: Elecrow CrowPanel 1.28" Rotary Display (ESP32-S3, 240x240 round touch screen,
+#  rotary ring with push button, 5 RGB LEDs).
+#
+#  It shows the hot water that is left as showers, what TankWise is doing and what it plans,
+#  and sends orders to TankWise: heat now to a temperature, cancel, change the mode or the
+#  liters of an appointment. All the logic is here and in TankWise: no automations or helpers
+#  are needed in Home Assistant.
+#
+#  NOT TESTED ON THE REAL DEVICE YET. It compiles and the screens were checked in a desktop
+#  preview, nothing else. See docs/hardware-checklist.md.
+#
+#  WARNING: the dial only sends orders to TankWise. It does NOT replace the thermostat, the
+#  thermal cut-out or the safety valve of the water heater. A water heater works at mains
+#  voltage (230 V): do not open it and do not touch its thermostat or its protections.
+#
+#  To get started, you only need to edit the "substitutions" block and your secrets.yaml.
+# =====================================================================
+
+substitutions:
+  # --- Device ---
+  device_name: tankwise-dial      # hostname / ESPHome node name
+  friendly_name: TankWise Dial    # name shown in Home Assistant
+  # Language of the screens and of the entity names: en or es (one file per language in lang/).
+  # Changing it later renames the entities in Home Assistant (see the README).
+  language: en
+
+  # --- TankWise ---
+  # Prefix of the TankWise entities: sensor.<prefix>_available_liters, select.<prefix>_mode...
+  tankwise_prefix: tankwise
+  # Only with more than one water heater in TankWise: the ID of the config entry of this
+  # one, so that the orders go to it alone. Empty = the only one there is.
+  tankwise_entry_id: ""
+  # The appointment edited on the Appointment screen: its ID is the part of its entities
+  # between the prefix and "_liters" (number.tankwise_morning_liters -> morning).
+  # Leave appointment_id empty ("") to have no Appointment screen.
+  appointment_id: morning
+  appointment_name: Morning       # shown on the screen, next to its time
+  # Liters of one shower, at the shower temperature set in TankWise
+  shower_liters: "40"
+  # Optional: Home Assistant entity of the hot water meter, in liters (a total that only
+  # grows). While it rises the Shower screen shows the liters used. Empty = no Shower screen.
+  hot_water_meter_entity: ""
+  shower_end_delay: 60s           # the Shower screen ends this long after the meter stops
+  currency: "€"                   # shown next to the cost of a planned heating
+
+  # --- Screen ---
+  # The screen turns off after this long without use. 0s = always on.
+  screen_timeout: 60s
+  brightness_day: "100"           # backlight during the day, in %
+  brightness_night: "10"          # backlight at night, in %
+  night_start: "22:00"            # night hours (the same start and end = no night)
+  night_end: "07:00"
+  led_brightness: "40"            # light ring (the 5 LEDs), in %. 0 = always off
+  # Visual feedback instead of sound: a short flash of the light ring when you press and
+  # when TankWise confirms an order, and a visible stop at the ends of the ring.
+  feedback: "true"
+
+  # --- Start-up ---
+  boot_min_time: 3s               # the logo stays at least this long
+  boot_timeout: 15s               # without connection for this long, it goes to Offline
+
+  # --- Hardware adjustments (see docs/hardware-checklist.md) ---
+  # Touch orientation. Today a touch anywhere is a press, so it only matters for the logs.
+  touch_swap_xy: "false"
+  touch_mirror_x: "false"
+  touch_mirror_y: "false"
+  ring_reversed: "false"          # "true" if turning right goes down
+  ring_resolution: "1"            # 1, 2 or 4: raise it if one click of the ring does nothing
+  display_invert_colors: "true"
+  display_color_order: BGR        # RGB if red and blue are swapped
+  display_spi_speed: 20MHz
+  animation_fps: "20"             # frames per second of the moving water
+  wave_detail: "2"                # 2 = two waves, 1 = one wave, 0 = flat line (if it is slow)
+
+  # --- External probes (OPTIONAL, see docs/wiring.md) ---
+  # Three probes on the 12-pin FPC connector, published to Home Assistant so that TankWise
+  # can use them. Each one is enabled on its own. All "false" = nothing is added.
+  probe_tank: "false"             # thermocouple in the thermowell, with a MAX31856
+  probe_tank_type: T              # thermocouple type: B, E, J, K, N, R, S or T
+  probe_tank_offset: "0.0"        # added to the reading, in °C
+  probe_outlet: "false"           # DS18B20 on the hot water outlet
+  probe_outlet_address: "0x0"     # 1-Wire address (0x0 = the only probe on the bus)
+  probe_outlet_offset: "0.0"
+  probe_inlet: "false"            # DS18B20 on the cold water inlet
+  probe_inlet_address: "0x0"
+  probe_inlet_offset: "0.0"
+  probe_interval: 10s
+
+  # --- Do not edit: calculated automatically ---
+  assets_dir: fonts
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.12.0
+  project:
+    name: horizonteroot.esphome-tankwise-dial
+    version: "0.1.0"
+  includes:
+    - dial/twd_core.h
+    - dial/twd_render.h
+    - dial/twd_esphome.h
+
+packages:
+  language: !include lang/${language}.yaml
+  device: !include packages/device.yaml
+  hardware: !include packages/hardware.yaml
+  ui: !include packages/ui.yaml
+  tankwise: !include packages/tankwise.yaml
+  appointment: !include packages/${ 'appointment' if appointment_id else 'none' }.yaml
+  water_meter: !include packages/${ 'water_meter' if hot_water_meter_entity else 'none' }.yaml
+  probes: !include packages/probes.yaml
