@@ -1,0 +1,102 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ESPHOME_VERSION: "2026.12.2"
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Behaviour and drawing (C++)
+        run: |
+          g++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o test_core tests/test_core.cpp
+          ./test_core
+      - name: Languages and texts that fit (Python)
+        run: |
+          pip install -r tests/requirements.txt
+          pytest -q tests
+
+  firmware:
+    name: Firmware (${{ matrix.language }}, ${{ matrix.probes == 'true' && 'probes' || 'no probes' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [en, es]
+        probes: ["false", "true"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install ESPHome
+        run: pip install "esphome==${ESPHOME_VERSION}"
+      - name: Cache the toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/esphome
+            ~/.platformio
+          key: toolchain-${{ env.ESPHOME_VERSION }}
+      - name: Test secrets
+        run: |
+          cat > secrets.yaml <<SECRETS
+          wifi_ssid: "test-network"
+          wifi_password: "test-password"
+          api_encryption_key: "$(openssl rand -base64 32)"
+          ap_password: "test-password"
+          SECRETS
+      - name: Validate
+        run: >
+          esphome
+          -s language ${{ matrix.language }}
+          -s probe_tank ${{ matrix.probes }}
+          -s probe_outlet ${{ matrix.probes }}
+          -s probe_inlet ${{ matrix.probes }}
+          config tankwise-dial.yaml > /dev/null
+      - name: Compile
+        run: >
+          esphome
+          -s language ${{ matrix.language }}
+          -s probe_tank ${{ matrix.probes }}
+          -s probe_outlet ${{ matrix.probes }}
+          -s probe_inlet ${{ matrix.probes }}
+          compile tankwise-dial.yaml
+
+  preview:
+    name: Desktop preview (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [en, es]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install ESPHome and SDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev
+          pip install "esphome==${ESPHOME_VERSION}"
+      - name: Compile
+        run: esphome -s language ${{ matrix.language }} compile dev/preview.yaml
