@@ -1,0 +1,49 @@
+# Preview with the keyboard: starts like the device does, then connects after 2 s.
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - delay: 2s
+        - lambda: |-
+            twd::Dial &d = twd::dial();
+            d.cfg.has_meter = true;
+            d.set_time(true, twd::sim::at(12.55f), twd::sim::UTC_OFFSET);
+            d.set_connected(true);
+            twd::sim::base(d, "${appointment_name}", "${evening_name}");
+
+binary_sensor:
+  - platform: sdl
+    id: key_left
+    key: SDLK_LEFT
+    on_press:
+      - lambda: twd::dial().on_turn(-1, twd::now());
+  - platform: sdl
+    id: key_right
+    key: SDLK_RIGHT
+    on_press:
+      - lambda: twd::dial().on_turn(1, twd::now());
+  - platform: sdl
+    id: key_press
+    key: SDLK_SPACE
+    on_press:
+      - lambda: twd::dial().on_press(twd::now());
+  - platform: sdl
+    id: key_next
+    key: SDLK_n
+    on_press:
+      - lambda: id(sim_show)->execute((id(sim_screen) + 1) % twd::sim::SCREENS);
+  - platform: sdl
+    id: key_display
+    key: SDLK_d
+    on_press:
+      - switch.toggle: display_switch
+  - platform: sdl
+    id: key_offline
+    key: SDLK_o
+    on_press:
+      - lambda: |-
+          twd::Dial &d = twd::dial();
+          bool connect = !d.connected();
+          d.set_connected(connect);
+          if (connect) twd::sim::base(d, "${appointment_name}", "${evening_name}");

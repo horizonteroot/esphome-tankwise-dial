@@ -1,0 +1,20 @@
+# Preview on its own: the 14 screens one after another, a picture of each one, and quit.
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - delay: 300ms
+        - repeat:
+            count: 14
+            then:
+              - lambda: id(sim_show)->execute(iteration);
+              - delay: 350ms
+              - snapshot.take:
+                  id: main_display
+                  filename: !lambda |-
+                    char name[48];
+                    snprintf(name, sizeof(name), "${language}-%02d-%s", (int) iteration, twd::sim::NAMES[iteration]);
+                    return std::string(name);
+        - delay: 100ms
+        - lambda: std::exit(0);
