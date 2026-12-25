@@ -1,4 +1,4 @@
-// TankWise Dial: joins the core and the renderer to LVGL.
+// TankWise Dial and TankWise Knob: joins the core and the renderer to LVGL.
 //
 // The picture is one RGB565 buffer drawn by twd::Renderer and shown by a plain LVGL object;
 // the texts are LVGL labels declared in packages/ui.yaml. Only this file needs LVGL.
@@ -18,7 +18,7 @@ class Ui {
   // Widgets of packages/ui.yaml.
   lv_obj_t *gfx{}, *texts{}, *top{}, *hero{}, *unit{}, *sub{}, *foot{};
   lv_obj_t *boot{}, *status{}, *probes{}, *probe_outlet{}, *probe_bottom{}, *probe_inlet{};
-  // Hero fonts by size.
+  // Hero fonts, named after their size in the 240 px design.
   const lv_font_t *font92{}, *font70{}, *font66{}, *font56{}, *font43{};
   uint32_t frames = 0;  // frames drawn, for the fps sensor
 
@@ -77,7 +77,7 @@ class Ui {
                               : f.hero_size >= 56 ? font56
                                                   : font43;
       lv_obj_set_style_text_font(hero, font, 0);
-      lv_obj_set_style_text_letter_space(hero, f.hero_size >= 92 ? -2 : -1, 0);
+      lv_obj_set_style_text_letter_space(hero, (int) std::lround((f.hero_size >= 92 ? -2 : -1) * Renderer::S), 0);
     }
     if (f.ink != ink_ || first_) {
       ink_ = f.ink;
@@ -121,7 +121,7 @@ class Ui {
   std::string top_, hero_, unit_, sub_, foot_, status_, probe_outlet_, probe_bottom_, probe_inlet_;
 };
 
-// The clock of the dial. The preview moves it forward to jump from one screen to another.
+// The clock of the device. The preview moves it forward to jump from one screen to another.
 inline uint32_t &clock_offset() {
   static uint32_t offset = 0;
   return offset;

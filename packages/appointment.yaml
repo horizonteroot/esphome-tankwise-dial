@@ -1,4 +1,4 @@
-# The appointment edited on the Appointment screen (appointment_id in tankwise-dial.yaml).
+# The appointment edited on the Appointment screen (appointment_id in the main file).
 
 sensor:
   - platform: homeassistant

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+Still **not tested on the real device**.
+
+- Fixed: leaving the Appointment or the Mode screen without turning the ring sent back the value read when the screen was opened, and silently undid a change made in Home Assistant in the meantime. Now the screen follows TankWise until the ring is turned, and only a value chosen on the dial is ever sent.
+- Fixed: the Appointment screen stayed on `--` when the value arrived after the screen was opened.
+- `dial/twd_core.h`, `dial/twd_render.h` and `dial/twd_esphome.h` are now the same files as in esphome-tankwise-knob, byte for byte, and so are `packages/appointment.yaml` and `packages/water_meter.yaml`. What only the knob has (vibration, a bottom temperature from an entity, the last reading on the Offline screen) is off here. See [docs/shared-code.md](docs/shared-code.md); `dev/compare-shared.sh` compares the two repositories.
+- The picture is redrawn in smaller pieces (only the part of a ring that changed), which sends fewer pixels to the screen per frame. The 14 screens look the same: compared with 0.1.0 pixel by pixel, the only differences are in the smoothing of edges (the numbers are in docs/shared-code.md).
+- Tests: a value changed outside while its screen is open, an appointment that arrives late, the picture redrawn in pieces against the picture drawn whole, and the knob-only options staying off.
+
 ## 0.1.0
 
 First version. **Not tested on the real device yet**: it compiles, its behaviour is covered by unit tests and the screens were checked in the desktop preview only.

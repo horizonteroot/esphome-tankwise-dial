@@ -12,7 +12,7 @@ It shows the hot water that is left as showers, what TankWise is doing and what 
 
 ## Status: not tested on the real device yet
 
-Version 0.1.0 has **never run on the display**. What has been checked so far:
+This firmware has **never run on the display**. What has been checked so far:
 
 - The firmware compiles for the ESP32-S3 in the four combinations (English or Spanish, with or without probes).
 - The behaviour (what each turn and press does, what is sent to TankWise and when) is covered by unit tests that run on a computer.
@@ -227,6 +227,8 @@ pip install -r tests/requirements.txt && pytest tests                    # langu
 ```
 
 GitHub Actions runs both and compiles the firmware in the four combinations of language and probes.
+
+The code shared with esphome-tankwise-knob, and how to compare the two, is in [docs/shared-code.md](docs/shared-code.md).
 
 ## Credits and licence
 

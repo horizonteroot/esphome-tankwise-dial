@@ -1,10 +1,12 @@
-// TankWise Dial: data model, calculations and behaviour.
+// TankWise Dial and TankWise Knob: data model, calculations and behaviour.
 //
 // Plain C++17 with no ESPHome or LVGL dependency, so the same code runs on the device, in the
-// SDL preview and in the unit tests (tests/test_core.cpp).
+// SDL preview and in the unit tests (tests/test_core.cpp). Nothing here depends on the board:
+// this file is shared by the two firmwares (see docs/shared-code.md).
 //
-// The YAML glue feeds it (values from Home Assistant, ring, button, clock), calls tick() and
-// reads back: the frame to show, the commands to send and the feedback flashes.
+// The YAML glue feeds it (values from Home Assistant, ring, press or tap, clock), calls tick()
+// and reads back: the frame to show, the commands to send and the feedback (flashes for a
+// board with lights, haptic events for a board with a vibration motor).
 #pragma once
 
 #include <algorithm>
@@ -29,6 +31,9 @@ enum class Origin : uint8_t { NONE, GRID, SOLAR, RESCUE, BOOST };
 enum class Actuator : uint8_t { UNKNOWN, AUTOMATIC, MANUAL, ON, OFF, NONE };
 enum class Cmd : uint8_t { BOOST, CANCEL_BOOST, SET_MODE, SET_LITERS, FETCH_PLAN };
 enum class Flash : uint8_t { NONE, PRESS, CONFIRM, LIMIT, ERROR };
+// What the hand should feel, always after something the user did. In order of importance:
+// when two happen in the same frame, the later one in this list is the one that is kept.
+enum class Haptic : uint8_t { NONE, STEP, TAP, LIMIT, CANCEL, CONFIRM, ERROR };
 enum class Backlight : uint8_t { OFF, DAY, NIGHT };
 
 static const int MODE_COUNT = 5;
@@ -112,6 +117,7 @@ struct Strings {
   const char *offline = "Offline";
   const char *at_outlet = "at outlet";
   const char *read_only = "Read only";
+  const char *ago_fmt = "%s ago";
   const char *not_applied = "Not applied";
 };
 
@@ -129,13 +135,19 @@ struct Config {
   int night_start_min = 22 * 60;       // equal start and end = no night
   int night_end_min = 7 * 60;
   bool has_local_outlet = false, has_local_bottom = false, has_local_inlet = false;
+  // Without local probes: how long the Offline screen keeps showing the last outlet
+  // temperature received, with its age. 0 = nothing from before is shown.
+  uint32_t offline_hold_ms = 0;
+  // The bottom reading of the Probes screen comes from Remote::bottom (an entity chosen by the
+  // user) instead of the lower layer TankWise estimates.
+  bool bottom_from_entity = false;
   Strings s;
 };
 
 // Everything that comes from TankWise through Home Assistant. Unknown = NaN / -1 / UNKNOWN.
 struct Remote {
   float liters = NA, shower_temp = NA, mains_temp = NA, usable_factor = NA;
-  float outlet = NA, tank_temp = NA, volume = NA, inlet = NA, lower_layer = NA;
+  float outlet = NA, tank_temp = NA, volume = NA, inlet = NA, lower_layer = NA, bottom = NA;
   float target = NA, cutoff = NA, heater_power = NA, actuator_power = NA, boost_default = NA;
   float appt_liters = NA, appt_suggested = NA;
   int appt_time_min = -1;
@@ -246,30 +258,46 @@ class Dial {
 
   void on_turn(int steps, uint32_t now) {
     if (steps == 0 || wake_(now) || !booted_) return;
+    int dir = steps > 0 ? 1 : -1;
     switch (user_) {
       case View::PLAN: {
         int n = (int) events_.size();
-        if (n > 0) plan_sel_ = ((plan_sel_ + steps) % n + n) % n;
+        if (n > 0) {
+          plan_sel_ = ((plan_sel_ + steps) % n + n) % n;
+          step_();
+        }
         break;
       }
       case View::MODE:
         if (mode_sel_ < 0) mode_sel_ = steps > 0 ? -1 : 0;
         mode_sel_ = ((mode_sel_ + steps) % MODE_COUNT + MODE_COUNT) % MODE_COUNT;
+        mode_dirty_ = true;
+        step_();
         break;
       case View::APPT: {
         if (!ok(edit_liters_)) break;
         float v = std::max(0.0f, std::min(300.0f, edit_liters_ + 5.0f * steps));
-        if (v == edit_liters_) bump_(now);
+        if (v == edit_liters_) {
+          bump_(now);
+          stop_(dir);
+        } else {
+          edit_dirty_ = true;
+          step_();
+        }
         edit_liters_ = v;
         break;
       }
       case View::PROBES:
         break;
       default: {  // idle, or already choosing a temperature
-        if (!online()) break;
+        if (!online()) {
+          haptic_(Haptic::ERROR);
+          break;
+        }
         float lo, hi;
         if (!target_range(lo, hi) || effective_mode_() == Mode::OFF) {
           bump_(now);
+          stop_(dir);
           break;
         }
         float from;
@@ -283,6 +311,11 @@ class Dial {
         }
         float t = std::max(lo, std::min(hi, from + steps));
         if (t == from && (user_ == View::TARGET || user_ == View::COUNT)) bump_(now);
+        if (t == from) {
+          stop_(dir);
+        } else {
+          step_();
+        }
         target_ = t;
         user_ = View::TARGET;
         last_turn_ = now;
@@ -295,21 +328,26 @@ class Dial {
     if (wake_(now)) return;
     flash_(Flash::PRESS);
     if (!booted_) return;
+    haptic_(Haptic::TAP);
+    limit_dir_ = 0;
     switch (user_) {
       case View::TARGET:
       case View::COUNT:
         user_ = View::HOME;  // cancelled: nothing is sent
+        haptic_(Haptic::CANCEL);
         break;
       case View::PLAN:
         if (cfg.has_appointment) {
           user_ = View::APPT;
           edit_liters_ = shown_appt_liters_();
+          edit_dirty_ = false;
         } else {
           user_ = View::PROBES;
         }
         break;
       case View::APPT:
-        if (online() && ok(edit_liters_) && ok(r.appt_liters) && edit_liters_ != shown_appt_liters_())
+        // Only what the user chose is saved: a value that changed outside is never sent back.
+        if (online() && edit_dirty_ && ok(edit_liters_) && ok(r.appt_liters) && edit_liters_ != shown_appt_liters_())
           send_(Cmd::SET_LITERS, edit_liters_, Mode::UNKNOWN, now);
         user_ = View::PROBES;
         break;
@@ -320,18 +358,24 @@ class Dial {
           user_ = View::MODE;
           Mode m = effective_mode_();
           mode_sel_ = (int) m < MODE_COUNT ? (int) m : -1;
+          mode_dirty_ = false;
         }
         break;
       case View::MODE:
-        if (online() && mode_sel_ >= 0 && (Mode) mode_sel_ != effective_mode_())
+        if (online() && mode_dirty_ && mode_sel_ >= 0 && (Mode) mode_sel_ != effective_mode_())
           send_(Cmd::SET_MODE, 0, (Mode) mode_sel_, now);
         user_ = View::HOME;
         break;
       default:
         if (!online()) {
-          user_ = View::PROBES;  // read only: the probes are all there is to see
+          if (cfg.offline_hold_ms > 0) {
+            haptic_(Haptic::ERROR);  // no probes of its own: nothing else to see without connection
+          } else {
+            user_ = View::PROBES;  // read only: the probes are all there is to see
+          }
         } else if (boost_shown_()) {
           send_(Cmd::CANCEL_BOOST, 0, Mode::UNKNOWN, now);
+          haptic_(Haptic::CANCEL);
         } else {
           user_ = View::PLAN;
           plan_sel_ = 0;
@@ -383,10 +427,25 @@ class Dial {
     }
     if (user_ != View::HOME && user_ != View::TARGET && user_ != View::COUNT && now - last_input_ >= 15000)
       user_ = View::HOME;  // back to rest without saving
+    // Until the user turns the ring, an edit screen follows the value TankWise has: one that
+    // changes outside is seen at once and is never overwritten by leaving the screen.
+    if (user_ == View::APPT && !edit_dirty_) edit_liters_ = shown_appt_liters_();
+    if (user_ == View::MODE && !mode_dirty_) {
+      Mode m = effective_mode_();
+      mode_sel_ = (int) m < MODE_COUNT ? (int) m : -1;
+    }
+    if (online() && ok(r.outlet)) {
+      last_outlet_ = r.outlet;
+      last_outlet_at_ = now;
+      have_last_ = cfg.offline_hold_ms > 0;
+    } else if (have_last_ && now - last_outlet_at_ >= cfg.offline_hold_ms) {
+      have_last_ = false;  // too old to be worth showing
+    }
     if (pending_.active) {
       if (confirmed_()) {
         pending_.active = false;
         flash_(Flash::CONFIRM);
+        if (pending_.type != Cmd::CANCEL_BOOST) haptic_(Haptic::CONFIRM);
       } else if (now - pending_.since >= 5000) {
         fail_(now);
       }
@@ -414,6 +473,11 @@ class Dial {
     Flash f = flash_pending_;
     flash_pending_ = Flash::NONE;
     return f;
+  }
+  Haptic pop_haptic() {
+    Haptic h = haptic_pending_;
+    haptic_pending_ = Haptic::NONE;
+    return h;
   }
   const std::vector<PlanEvent> &events() const { return events_; }
 
@@ -522,6 +586,20 @@ class Dial {
     flash_(Flash::LIMIT);
   }
   void flash_(Flash f) { flash_pending_ = f; }
+  void haptic_(Haptic h) {
+    if ((uint8_t) h > (uint8_t) haptic_pending_) haptic_pending_ = h;
+  }
+  // The ring moved something: one click, and the next stop is felt again.
+  void step_() {
+    limit_dir_ = 0;
+    haptic_(Haptic::STEP);
+  }
+  // The ring is against a stop: felt once, until it is turned the other way.
+  void stop_(int dir) {
+    if (limit_dir_ == dir) return;
+    limit_dir_ = dir;
+    haptic_(Haptic::LIMIT);
+  }
   void send_(Cmd type, float value, Mode mode, uint32_t now) {
     commands_.push_back({type, value, mode});
     pending_.active = true;
@@ -535,6 +613,7 @@ class Dial {
     notice_on_ = true;
     notice_since_ = now;
     flash_(Flash::ERROR);
+    haptic_(Haptic::ERROR);
   }
   bool confirmed_() const {
     switch (pending_.type) {
@@ -784,7 +863,7 @@ class Dial {
         sc.gray = !online();
         auto deg = [this](float x) { return ok(x) ? temp_(x) + "\xC2\xB0" : std::string("--"); };
         f.probe_outlet = deg(cfg.has_local_outlet ? local_outlet : r.outlet);
-        f.probe_bottom = deg(cfg.has_local_bottom ? local_bottom : r.lower_layer);
+        f.probe_bottom = deg(cfg.has_local_bottom ? local_bottom : cfg.bottom_from_entity ? r.bottom : r.lower_layer);
         f.probe_inlet = deg(cfg.has_local_inlet ? local_inlet : r.inlet);
         f.led = online() ? 0x2F9BE8 : 0;
         break;
@@ -823,6 +902,15 @@ class Dial {
                      : "--";
         f.sub = s.at_outlet;
         f.foot = s.read_only;
+        if (cfg.offline_hold_ms > 0) {
+          // No local probes: the last value received and how old it is, or nothing
+          f.hero = have_last_ ? temp_(last_outlet_) + "\xC2\xB0" : "--";
+          f.foot.clear();
+          if (have_last_) {
+            uint32_t minutes = (now_ - last_outlet_at_) / 60000;
+            f.foot = fmt_(s.ago_fmt, minutes < 1 ? std::string("<1 min") : duration((float) minutes));
+          }
+        }
         break;
       case View::NIGHT:
         f.top = time_valid_ ? clock(epoch_) : "--";
@@ -854,6 +942,12 @@ class Dial {
   bool shower_active_ = false;
   uint32_t shower_last_ = 0;
   bool bump_on_ = false, notice_on_ = false;
+  bool edit_dirty_ = false, mode_dirty_ = false;  // the user turned the ring on an edit screen
+  int limit_dir_ = 0;                             // direction of the stop already felt
+  float last_outlet_ = NA;
+  uint32_t last_outlet_at_ = 0;
+  bool have_last_ = false;
+  Haptic haptic_pending_ = Haptic::NONE;
   uint32_t bump_since_ = 0, notice_since_ = 0;
   Pending pending_;
   std::vector<Command> commands_;

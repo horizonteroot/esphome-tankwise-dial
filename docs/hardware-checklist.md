@@ -1,6 +1,6 @@
 # Hardware checklist
 
-Version 0.1.0 has not run on the real display. This is the list of what has to be checked on it, in order, and what to change when something is not right. Keep the USB cable connected and the log open (`esphome logs tankwise-dial.yaml`) while you go through it.
+This firmware has not run on the real display. This is the list of what has to be checked on it, in order, and what to change when something is not right. Keep the USB cable connected and the log open (`esphome logs tankwise-dial.yaml`) while you go through it.
 
 Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hardware.yaml`.
 
@@ -55,6 +55,7 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 - [ ] Turn, then press during the countdown: nothing reaches TankWise.
 - [ ] Press while it heats: the boost is cancelled.
 - [ ] Change the mode and the liters of the appointment: both change in Home Assistant.
+- [ ] Open the Mode screen, change the mode from Home Assistant, press without turning: the dial shows the new mode and does not put the old one back. The same with the liters of the appointment on the Appointment screen.
 - [ ] Turn the option off again and send an order: after 5 s the dial shows *Not applied* and goes back.
 - [ ] The Plan screen shows the same heatings, appointments and solar window as TankWise.
 - [ ] The cost, the times and the decimal separator are right for your language.

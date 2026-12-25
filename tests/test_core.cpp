@@ -546,28 +546,32 @@ static void test_all_screens() {
   }
 }
 
+static const int W = Renderer::W, H = Renderer::H;
+static const int MAX_RECTS = 24;
+
 static void test_renderer() {
+  CHECK_EQ(W, 240);  // no twd_board.h here: the size of the design
   // The buffer sits between two guards: nothing may be drawn outside it
-  static uint16_t memory[240 * 242];
+  static uint16_t memory[W * (H + 2)], reference[W * H];
   const uint16_t guard = 0xBEEF;
-  for (int i = 0; i < 240; i++) memory[i] = memory[240 * 241 + i] = guard;
+  for (int i = 0; i < W; i++) memory[i] = memory[W * (H + 1) + i] = guard;
   for (int i = 0; i < sim::SCREENS; i++) {
     Dial d;
     Renderer ren;
-    ren.begin(memory + 240, 240);
+    ren.begin(memory + W, W);
     uint32_t now = 1000;
     sim::show(d, i, now);
-    Rect rects[24];
-    int n = ren.update(d.frame().scene, now, rects, 24);
-    CHECK(n == 1 && rects[0].x0 == 0 && rects[0].y0 == 0 && rects[0].x1 == 239 && rects[0].y1 == 239);
+    Rect rects[MAX_RECTS];
+    int n = ren.update(d.frame().scene, now, rects, MAX_RECTS);
+    CHECK(n == 1 && rects[0].x0 == 0 && rects[0].y0 == 0 && rects[0].x1 == W - 1 && rects[0].y1 == H - 1);
     int area = 0;
     for (int f = 0; f < 40; f++) {
       now += 50;
       d.tick(now);
-      n = ren.update(d.frame().scene, now, rects, 24);
-      CHECK(n <= 24);
+      n = ren.update(d.frame().scene, now, rects, MAX_RECTS);
+      CHECK(n <= MAX_RECTS);
       for (int k = 0; k < n; k++) {
-        CHECK(rects[k].x0 >= 0 && rects[k].y0 >= 0 && rects[k].x1 <= 239 && rects[k].y1 <= 239);
+        CHECK(rects[k].x0 >= 0 && rects[k].y0 >= 0 && rects[k].x1 <= W - 1 && rects[k].y1 <= H - 1);
         area += (rects[k].x1 - rects[k].x0 + 1) * (rects[k].y1 - rects[k].y0 + 1);
       }
     }
@@ -575,36 +579,273 @@ static void test_renderer() {
     View v = d.frame().view;
     // Still water: only the strip around the wave is redrawn (22 rows of 240)
     if (v == View::HOME || v == View::TARGET || v == View::APPT || v == View::PROBES || v == View::OFFLINE)
-      CHECK(area <= 240 * 24);
+      CHECK(area <= W * 24);
     // Nothing moves on these: nothing is redrawn
     if (v == View::PLAN || v == View::MODE || v == View::NIGHT) CHECK_EQ(area, 0);
+    // The logo and the countdown redraw a small part of their ring, never all of it
+    if (v == View::BOOT) CHECK(area <= W * H / 8);
+    if (v == View::COUNT) CHECK(area <= W * 24 + 2700);
+
+    // What was redrawn piece by piece is the same picture as one drawn whole (once the
+    // water level has stopped moving: a new picture starts with it in place)
+    for (int f = 0; f < 40; f++) {
+      now += 50;
+      d.tick(now);
+      ren.update(d.frame().scene, now, rects, MAX_RECTS);
+    }
+    Renderer whole;
+    whole.begin(reference, W);
+    whole.update(d.frame().scene, now, rects, MAX_RECTS);
+    int wrong = 0;
+    for (int p = 0; p < W * H; p++) wrong += memory[W + p] != reference[p];
+    if (wrong) printf("screen %s: %d pixels differ\n", sim::NAMES[i], wrong);
+    CHECK_EQ(wrong, 0);
   }
   bool intact = true;
-  for (int i = 0; i < 240; i++) intact = intact && memory[i] == guard && memory[240 * 241 + i] == guard;
+  for (int i = 0; i < W; i++) intact = intact && memory[i] == guard && memory[W * (H + 1) + i] == guard;
   CHECK(intact);
 
   // The level moves smoothly: it is not there in one frame, and it gets there
   Dial d;
   Renderer ren;
-  ren.begin(memory + 240, 240);
+  ren.begin(memory + W, W);
   uint32_t now = 1000;
   sim::show(d, 1, now);
-  Rect rects[24];
-  ren.update(d.frame().scene, now, rects, 24);
+  Rect rects[MAX_RECTS];
+  ren.update(d.frame().scene, now, rects, MAX_RECTS);
   float start = ren.level_y();
   d.on_turn(8, now);
   d.tick(now);
   now += 50;
-  ren.update(d.frame().scene, now, rects, 24);  // new screen: redrawn whole, level kept
+  ren.update(d.frame().scene, now, rects, MAX_RECTS);  // new screen: redrawn whole, level kept
   now += 50;
-  ren.update(d.frame().scene, now, rects, 24);
-  float target = d.frame().scene.level * 240.0f;
+  ren.update(d.frame().scene, now, rects, MAX_RECTS);
+  float target = d.frame().scene.level * H;
   CHECK(ren.level_y() > start + 1.0f && ren.level_y() < target - 1.0f);
   for (int f = 0; f < 30; f++) {
     now += 50;
-    ren.update(d.frame().scene, now, rects, 24);
+    ren.update(d.frame().scene, now, rects, MAX_RECTS);
   }
   CHECK(std::fabs(ren.level_y() - target) < 0.5f);
+
+  // One more click of the ring only moves the rim and the level: the top of the screen,
+  // above the water, is left alone, and the result is still the picture drawn whole
+  d.on_turn(1, now);
+  d.tick(now);
+  now += 50;
+  int n = ren.update(d.frame().scene, now, rects, MAX_RECTS);
+  int area = 0;
+  for (int k = 0; k < n; k++) area += (rects[k].x1 - rects[k].x0 + 1) * (rects[k].y1 - rects[k].y0 + 1);
+  CHECK(n > 1 && area < W * H * 3 / 4);
+  for (int f = 0; f < 40; f++) {
+    now += 50;
+    d.on_turn(f < 10 ? 1 : (f < 20 ? -1 : 0), now);  // back and forth, against the stop too
+    d.tick(now);
+    ren.update(d.frame().scene, now, rects, MAX_RECTS);
+  }
+  Renderer whole;
+  whole.begin(reference, W);
+  whole.update(d.frame().scene, now, rects, MAX_RECTS);
+  int wrong = 0;
+  for (int p = 0; p < W * H; p++) wrong += memory[W + p] != reference[p];
+  CHECK_EQ(wrong, 0);
+}
+
+// A value that changes outside while its screen is open is never overwritten in silence.
+static void test_edit_conflict() {
+  uint32_t now;
+  Dial d = ready(now);
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::APPT);
+  CHECK_EQ(d.frame().hero, "55");
+  commands(d);
+  // Changed from the other device before the ring is touched: it is seen at once...
+  d.r.appt_liters = 70;
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "70");
+  CHECK_EQ(d.frame().sub, "1.8 showers");
+  // ...and leaving the screen does not send the old value back
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::PROBES);
+  CHECK(commands(d).empty());
+  CHECK_EQ(d.r.appt_liters, 70.0f);
+  // The user chooses 80 and the value changes outside meanwhile: what the user chose stays
+  // on the screen, and it wins when it is saved
+  d.on_press(now);
+  d.on_press(now);
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::APPT);
+  commands(d);
+  d.on_turn(2, now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "80");
+  d.r.appt_liters = 100;
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "80");
+  d.on_press(now);
+  d.tick(now);
+  auto sent = commands(d);
+  CHECK(sent.size() == 1 && sent[0].type == Cmd::SET_LITERS && sent[0].value == 80.0f);
+  sim::obey(d, sent[0]);
+  run(d, now, 100);
+  // Chosen, then abandoned (15 s without touching anything): nothing is sent, and the next
+  // time the screen shows what TankWise has, not what was left half chosen
+  d.on_press(now);
+  d.on_press(now);
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::APPT);
+  commands(d);
+  d.on_turn(3, now);
+  d.r.appt_liters = 120;
+  run(d, now, 15100);
+  CHECK_EQ(d.view(), View::HOME);
+  CHECK(commands(d).empty());
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "120");
+  // Turned and turned back to the value TankWise has: there is nothing to save
+  d.on_turn(1, now);
+  d.on_turn(-1, now);
+  d.on_press(now);
+  d.tick(now);
+  commands(d);
+
+  // The mode, in the same way
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::MODE);
+  CHECK_EQ(d.frame().hero, "Auto");
+  d.r.mode = Mode::ECO;
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "Eco");
+  CHECK_EQ(d.frame().scene.mode_index, 1);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::HOME);
+  CHECK(commands(d).empty());
+  CHECK(d.r.mode == Mode::ECO);
+  for (int i = 0; i < 4; i++) d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::MODE);
+  commands(d);
+  d.on_turn(1, now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "Comfort");
+  d.r.mode = Mode::HOLIDAY;
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "Comfort");
+  d.on_press(now);
+  d.tick(now);
+  sent = commands(d);
+  CHECK(sent.size() == 1 && sent[0].type == Cmd::SET_MODE && sent[0].mode == Mode::COMFORT);
+  sim::obey(d, sent[0]);
+  run(d, now, 100);
+
+  // The temperature: a boost started elsewhere during the countdown does not change what
+  // the user chose, and the user's order is the one that is sent
+  d.on_turn(4, now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "56\xC2\xB0");
+  d.r.boost_active = 1;
+  d.r.target = 45;
+  run(d, now, 2000);
+  CHECK_EQ(d.view(), View::COUNT);
+  CHECK_EQ(d.frame().hero, "56\xC2\xB0");
+  run(d, now, 2200);
+  sent = commands(d);
+  CHECK(sent.size() == 1 && sent[0].type == Cmd::BOOST && sent[0].value == 56.0f);
+}
+
+// An appointment whose value arrives after its screen was opened is shown when it arrives.
+static void test_appointment_arrives_late() {
+  uint32_t now;
+  Dial d = ready(now);
+  d.r.appt_liters = NA;
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::APPT);
+  CHECK_EQ(d.frame().hero, "--");
+  commands(d);
+  // Nothing to turn yet
+  d.on_turn(1, now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "--");
+  // The value arrives with the screen open
+  d.r.appt_liters = 55;
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "55");
+  CHECK_EQ(d.frame().sub, "1.4 showers");
+  // From then on it is edited as usual
+  d.on_turn(1, now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "60");
+  d.on_press(now);
+  d.tick(now);
+  auto sent = commands(d);
+  CHECK(sent.size() == 1 && sent[0].type == Cmd::SET_LITERS && sent[0].value == 60.0f);
+  // Arrived late and left untouched: nothing is sent
+  if (!sent.empty()) sim::obey(d, sent[0]);
+  run(d, now, 100);
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::HOME);
+  commands(d);
+  d.r.appt_liters = NA;
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "--");
+  commands(d);
+  d.r.appt_liters = 60;
+  d.tick(now);
+  CHECK_EQ(d.frame().hero, "60");
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::PROBES);
+  CHECK(commands(d).empty());
+}
+
+// What only the knob has stays off here: the Offline screen keeps to the local probes, the
+// bottom temperature never comes from an entity, and nothing is shown from before.
+static void test_knob_only_features_off() {
+  Dial fresh;
+  CHECK_EQ(fresh.cfg.offline_hold_ms, 0u);
+  CHECK(!fresh.cfg.bottom_from_entity);
+
+  uint32_t now;
+  Dial d = ready(now);
+  d.r.bottom = 99;  // nothing feeds it in this firmware; if something did, it is not shown
+  d.on_press(now);
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::PROBES);
+  CHECK_EQ(d.frame().probe_bottom, "28\xC2\xB0");
+  d.on_press(now);
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::HOME);
+
+  // Without connection and without a local outlet probe: no reading from before, no age
+  d.set_connected(false);
+  run(d, now, 5000);
+  CHECK_EQ(d.view(), View::OFFLINE);
+  CHECK_EQ(d.frame().hero, "--");
+  CHECK(d.frame().foot.find("ago") == std::string::npos);
+  // The press still opens the probes, which is all there is to see
+  d.on_press(now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::PROBES);
 }
 
 int main() {
@@ -614,6 +855,9 @@ int main() {
   test_cancel_countdown();
   test_not_confirmed();
   test_offline();
+  test_knob_only_features_off();
+  test_edit_conflict();
+  test_appointment_arrives_late();
   test_navigation();
   test_shadow_and_off();
   test_limits();

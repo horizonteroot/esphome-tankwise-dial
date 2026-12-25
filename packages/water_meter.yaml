@@ -1,4 +1,4 @@
-# The hot water meter (hot_water_meter_entity in tankwise-dial.yaml): a total in liters.
+# The hot water meter (hot_water_meter_entity in the main file): a total in liters.
 # While it rises, the Shower screen shows the liters used.
 
 sensor:
