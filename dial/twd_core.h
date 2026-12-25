@@ -257,7 +257,7 @@ class Dial {
   }
 
   void on_turn(int steps, uint32_t now) {
-    if (steps == 0 || wake_(now) || !booted_) return;
+    if (display_failed_ || steps == 0 || wake_(now) || !booted_) return;
     int dir = steps > 0 ? 1 : -1;
     switch (user_) {
       case View::PLAN: {
@@ -325,7 +325,7 @@ class Dial {
   }
 
   void on_press(uint32_t now) {
-    if (wake_(now)) return;
+    if (display_failed_ || wake_(now)) return;
     flash_(Flash::PRESS);
     if (!booted_) return;
     haptic_(Haptic::TAP);
@@ -395,6 +395,25 @@ class Dial {
     }
   }
   bool awake() const { return awake_; }
+
+  // The screen cannot show anything: LVGL or the display did not start. Nobody can see what
+  // a gesture would do, so from then on the ring and every tap or press are ignored and no
+  // order is sent. Whatever was being chosen, counted down or waiting to be sent is dropped.
+  // A screen that is merely off after its timeout is not this: the first gesture wakes it.
+  void set_display_failed(bool failed) {
+    if (failed && !display_failed_) {
+      user_ = View::HOME;
+      edit_dirty_ = mode_dirty_ = false;
+      pending_.active = false;
+      commands_.clear();
+      bump_on_ = notice_on_ = false;
+      limit_dir_ = 0;
+      flash_pending_ = Flash::NONE;
+      haptic_pending_ = Haptic::NONE;
+    }
+    display_failed_ = failed;
+  }
+  bool display_failed() const { return display_failed_; }
 
   // Home Assistant refused a command.
   void command_failed(uint32_t now) {
@@ -601,6 +620,7 @@ class Dial {
     haptic_(Haptic::LIMIT);
   }
   void send_(Cmd type, float value, Mode mode, uint32_t now) {
+    if (display_failed_) return;  // never blind
     commands_.push_back({type, value, mode});
     pending_.active = true;
     pending_.type = type;
@@ -943,6 +963,7 @@ class Dial {
   uint32_t shower_last_ = 0;
   bool bump_on_ = false, notice_on_ = false;
   bool edit_dirty_ = false, mode_dirty_ = false;  // the user turned the ring on an edit screen
+  bool display_failed_ = false;                   // nothing can be shown: inputs are ignored
   int limit_dir_ = 0;                             // direction of the stop already felt
   float last_outlet_ = NA;
   uint32_t last_outlet_at_ = 0;

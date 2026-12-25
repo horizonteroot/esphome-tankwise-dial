@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""Turn the pictures saved by the preview tour into the images of the README.
+"""Draw the 14 screens in the desktop preview and turn them into the images of the README.
 
-    esphome -s tour true -s headless true run dev/preview.yaml
     python dev/screenshots.py en docs/images
 
-Reads dev/.esphome/snapshots/tankwise-dial-preview/<language>-NN-<screen>.bmp and writes one
-round PNG per screen plus a sheet with the 14 of them. Needs Pillow.
+It runs the preview tour itself (esphome -s language <language> -s tour true -s headless true
+run dev/preview.yaml), which saves dev/.esphome/snapshots/tankwise-dial-preview/
+<language>-NN-<screen>.bmp, and writes one round PNG per screen plus a sheet with the 14 of
+them. The tour never overwrites a picture that is already there, so the pictures of that
+language are deleted first: an image from an earlier run is never used. If any of the 14 is
+missing afterwards, nothing is written. Needs ESPHome, SDL2 and Pillow.
 """
 
-from pathlib import Path
+import os
+import shutil
+import subprocess
 import sys
+import time
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -57,16 +64,43 @@ def round_screen(path: Path) -> Image.Image:
     return out
 
 
+def expected(language: str) -> list[Path]:
+    """The 14 pictures the tour saves for one language."""
+    return [SNAPSHOTS / f"{language}-{index:02d}-{name}.bmp" for index, (name, _) in enumerate(SCREENS)]
+
+
+def run_tour(language: str) -> str | None:
+    """Deletes this language's pictures and draws them again. Returns what went wrong, if anything."""
+    for old in SNAPSHOTS.glob(f"{language}-[0-9][0-9]-*.bmp"):
+        old.unlink()
+    esphome = shutil.which("esphome") or str(Path(sys.executable).with_name("esphome"))
+    if not Path(esphome).exists():
+        return "esphome was not found: install it, or activate the environment that has it"
+    tour = f"-s language {language} -s tour true -s headless true run dev/preview.yaml"
+    environment = dict(os.environ)
+    environment.setdefault("SDL_VIDEODRIVER", "dummy")
+    started = time.time()
+    command = [esphome, *tour.split()]
+    done = subprocess.run(command, check=False, cwd=ROOT, env=environment, capture_output=True, text=True)
+    missing = [path.name for path in expected(language) if not path.exists() or path.stat().st_mtime < started - 2]
+    if done.returncode != 0 or missing:
+        sys.stderr.write((done.stdout + done.stderr)[-3000:])
+        if missing:
+            return f"the preview tour did not save {len(missing)} of the {len(SCREENS)} screens: {', '.join(missing)}"
+        return f"the preview tour ended with status {done.returncode}"
+    return None
+
+
 def main() -> int:
     language = sys.argv[1] if len(sys.argv) > 1 else "en"
     target = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "docs" / "images"
+    problem = run_tour(language)
+    if problem:
+        print(f"No image was written: {problem}", file=sys.stderr)
+        return 1
     target.mkdir(parents=True, exist_ok=True)
     screens = []
-    for index, (name, title) in enumerate(SCREENS):
-        path = SNAPSHOTS / f"{language}-{index:02d}-{name}.bmp"
-        if not path.exists():
-            print(f"Missing {path}: run the preview tour first", file=sys.stderr)
-            return 1
+    for (name, title), path in zip(SCREENS, expected(language)):
         picture = round_screen(path)
         picture.save(target / f"{name}.png")
         screens.append((picture, title))

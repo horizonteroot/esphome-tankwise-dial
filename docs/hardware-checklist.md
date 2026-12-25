@@ -6,6 +6,7 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 
 ## 1. Start-up
 
+- [ ] The *Display problem* binary sensor is off, and the log has no `Display problem` line.
 - [ ] The screen is not black. *If it is: display power (GPIO1, `enable_pin`) or the backlight (GPIO46).*
 - [ ] No white or garbage flash before the logo: the backlight comes on with the first picture already drawn.
 - [ ] The logo appears quickly after power-on (note how many seconds), stays at least 3 s and shows *Connecting*.

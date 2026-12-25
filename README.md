@@ -161,6 +161,7 @@ There is no buzzer: a short flash of the light ring acknowledges each press and 
 |---|---|
 | Switch **Display** | The real state of the screen. Turn it off or on from Home Assistant; turning it on while it is on restarts the time-out |
 | Sensors **Chip temperature**, **WiFi signal**, **Uptime** | Diagnostics |
+| Binary sensor **Display problem** | Diagnostic. On when the firmware knows nothing can be shown: the screen driver or LVGL did not start, or there was no memory for the picture. While it is on the ring, the touch and the push button are ignored and no order is sent to TankWise; WiFi, the probes and updates keep working. **It cannot see a loose cable, a dead panel or a dead backlight:** the screen never answers back |
 | Sensor **Frame rate** | Diagnostic, disabled by default |
 | Sensors **Tank probe**, **Outlet probe**, **Inlet probe** | Only for the probes you enable. Point TankWise at them if you want it to use them |
 
@@ -192,13 +193,14 @@ esphome run dev/preview.yaml                  # English
 esphome -s language es run dev/preview.yaml   # Spanish
 ```
 
-Left / Right turn the ring, Space presses it, N jumps to the next of the 14 screens, D toggles the Display switch and O the connection. The images of this README are made with `esphome -s tour true -s headless true run dev/preview.yaml` and `python dev/screenshots.py en docs/images`.
+Left / Right turn the ring, Space presses it, N jumps to the next of the 14 screens, D toggles the Display switch and O the connection. The images of this README are made with `python dev/screenshots.py en docs/images`, which runs the preview tour itself and never reuses a picture from an earlier run.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 |---|---|
 | Black screen | Display power is GPIO1 and must be on before the screen starts: check that `packages/hardware.yaml` was not changed. Look at the log over USB |
+| Black screen and **Display problem** is on | The firmware could not start the screen and has stopped listening to the ring and the button on purpose. The reason is one error line in the log (`Display problem (…)`). Restart; if it comes back, the log over USB says which part failed |
 | Wrong colours | Red and blue swapped: `display_color_order: RGB`. Negative picture: `display_invert_colors: "false"` |
 | Stays on *Connecting*, then *Offline* | The dial is not added to Home Assistant yet, the API key differs, or `tankwise_prefix` does not match your entities (the dial needs `sensor.<prefix>_available_liters`) |
 | Every order ends in *Not applied* | *Allow the device to perform Home Assistant actions* is off (step 6), or TankWise refused the order: see the Home Assistant log |
@@ -211,6 +213,7 @@ Left / Right turn the ring, Space presses it, N jumps to the next of the 14 scre
 
 ## Limitations
 
+- **A screen that broke without the firmware knowing is not detected.** The display is only written to, never read: with a loose cable, a dead panel or a dead backlight the firmware believes it is drawing, *Display problem* stays off and the ring still sends orders. Unplug it until it is repaired.
 - **Not tested on the real device yet** (see above).
 - One dial follows one water heater and edits one appointment.
 - English and Spanish only. Adding a language is one more file in `lang/` with the same keys.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+Still **not tested on the real device**.
+
+- Without a screen there are no orders: when LVGL or the display driver did not start, or there was no memory for the picture, the ring, the touch and the push button are ignored and nothing is sent to TankWise. Whatever was being chosen, counted down or waiting to be sent is dropped. WiFi, the API, the sensors, the probes and updates over WiFi keep working. A screen that is off after its time-out is not a failure: the first gesture turns it on, as before.
+- New diagnostic binary sensor **Display problem**, enabled by default, and one error line in the log.
+- What cannot be detected is in the README: the screen is only written to, so a loose cable, a dead panel or a dead backlight look the same as a working screen.
+- `dev/screenshots.py` runs the preview tour itself after deleting its own pictures of that language, and writes nothing if any of the 14 is missing. It could silently reuse pictures from an earlier run.
+- Tests: with a failed screen, turning, touching and pressing never send anything; with a working one nothing changes.
+
 ## 0.1.1
 
 Still **not tested on the real device**.

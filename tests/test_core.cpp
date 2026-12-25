@@ -848,6 +848,120 @@ static void test_knob_only_features_off() {
   CHECK_EQ(d.view(), View::PROBES);
 }
 
+// Without a screen nothing is ordered: when nothing can be shown, the ring and every tap or
+// press are ignored, and whatever was being chosen or was waiting to be sent is dropped.
+static void test_display_failed() {
+  uint32_t now;
+  Dial fine = ready(now);
+  CHECK(!fine.display_failed());
+
+  // It fails in the middle of a countdown: the boost is never sent
+  Dial d = ready(now);
+  commands(d);
+  d.on_turn(3, now);
+  run(d, now, 2000);
+  CHECK_EQ(d.view(), View::COUNT);
+  d.set_display_failed(true);
+  CHECK(d.display_failed());
+  d.tick(now);
+  CHECK_EQ(d.view(), View::HOME);
+  run(d, now, 6000);
+  CHECK(commands(d).empty());
+  d.pop_flash();
+  d.pop_haptic();
+  // Turning does nothing, however long one waits
+  d.on_turn(4, now);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::HOME);
+  run(d, now, 6000);
+  CHECK(commands(d).empty());
+  // Pressing or tapping does nothing: no screen changes, not even the plan is asked for
+  for (int i = 0; i < 6; i++) {
+    d.on_press(now);
+    d.tick(now);
+    CHECK_EQ(d.view(), View::HOME);
+    now += 200;
+  }
+  CHECK(commands(d).empty());
+  // Nothing to feel and nothing to light up
+  CHECK(d.pop_haptic() == Haptic::NONE);
+  CHECK(d.pop_flash() == Flash::NONE);
+  // What TankWise says is still followed: only the gestures are dead
+  d.r.outlet = 60;
+  d.tick(now);
+  CHECK_EQ(d.frame().top, "Outlet 60\xC2\xB0");
+  CHECK(d.online());
+
+  // An edit half done is dropped, and leaving its screen saves nothing
+  Dial e = ready(now);
+  e.on_press(now);
+  e.on_press(now);
+  e.on_turn(2, now);
+  e.tick(now);
+  CHECK_EQ(e.view(), View::APPT);
+  CHECK_EQ(e.frame().hero, "65");
+  commands(e);
+  e.set_display_failed(true);
+  e.on_press(now);
+  run(e, now, 6000);
+  CHECK_EQ(e.view(), View::HOME);
+  CHECK(commands(e).empty());
+  CHECK_EQ(e.r.appt_liters, 55.0f);
+  Dial m = ready(now);
+  for (int i = 0; i < 4; i++) m.on_press(now);
+  m.on_turn(1, now);
+  m.tick(now);
+  CHECK_EQ(m.view(), View::MODE);
+  commands(m);
+  m.set_display_failed(true);
+  m.on_press(now);
+  run(m, now, 6000);
+  CHECK(commands(m).empty());
+  CHECK(m.r.mode == Mode::AUTO);
+
+  // An order still in the queue is dropped too, and is not reported as failed later
+  Dial q = ready(now);
+  commands(q);
+  q.on_turn(3, now);
+  run(q, now, 4150);
+  q.pop_flash();
+  q.pop_haptic();
+  q.set_display_failed(true);
+  CHECK(commands(q).empty());
+  run(q, now, 6000);
+  CHECK(q.pop_flash() == Flash::NONE);
+  CHECK(q.pop_haptic() == Haptic::NONE);
+  CHECK(q.frame().top.find("Not applied") == std::string::npos);
+
+  // A screen that is off after its timeout is not a failure: the first gesture turns it
+  // on and the next one counts, as always
+  Dial s = ready(now);
+  s.cfg.screen_timeout_ms = 10000;
+  run(s, now, 10100);
+  CHECK(!s.awake());
+  CHECK(!s.display_failed());
+  commands(s);
+  s.on_turn(1, now);
+  CHECK(s.awake());
+  s.tick(now);
+  CHECK_EQ(s.view(), View::HOME);
+  s.on_turn(3, now);
+  run(s, now, 4200);
+  auto sent = commands(s);
+  CHECK(sent.size() == 1 && sent[0].type == Cmd::BOOST);
+  // Failed while off: a gesture does not even turn it on
+  Dial z = ready(now);
+  z.cfg.screen_timeout_ms = 10000;
+  run(z, now, 10100);
+  CHECK(!z.awake());
+  z.set_display_failed(true);
+  z.on_press(now);
+  z.on_turn(2, now);
+  run(z, now, 6000);
+  CHECK(!z.awake());
+  CHECK(commands(z).empty());
+}
+
 int main() {
   test_calculations();
   test_boot();
@@ -857,6 +971,7 @@ int main() {
   test_offline();
   test_knob_only_features_off();
   test_edit_conflict();
+  test_display_failed();
   test_appointment_arrives_late();
   test_navigation();
   test_shadow_and_off();

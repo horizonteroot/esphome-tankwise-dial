@@ -1,5 +1,5 @@
 # =====================================================================
-#  TankWise Dial 0.1.1: a round display with a rotary ring for a water heater managed by
+#  TankWise Dial 0.1.2: a round display with a rotary ring for a water heater managed by
 #  TankWise (https://github.com/horizonteroot/ha-tankwise), for ESPHome.
 #
 #  Hardware: Elecrow CrowPanel 1.28" Rotary Display (ESP32-S3, 240x240 round touch screen,
@@ -99,7 +99,7 @@ esphome:
   min_version: 2026.12.0
   project:
     name: horizonteroot.esphome-tankwise-dial
-    version: "0.1.1"
+    version: "0.1.2"
   includes:
     - dial/twd_core.h
     - dial/twd_render.h

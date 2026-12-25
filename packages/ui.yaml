@@ -386,13 +386,15 @@ interval:
           twd::Dial &d = twd::dial();
           twd::Ui &u = twd::ui();
           uint32_t now = twd::now();
+          // Nothing can be shown: no gesture counts and nothing is sent (twd_core.h)
+          bool broken = u.check(d, id(lv).is_failed(), id(main_display).is_failed());
           d.tick(now);
 
           twd::Command c;
           while (d.pop_command(c)) id(run_command)->execute((int) c.type, c.value, (int) c.mode);
 
           static bool awake = true;
-          if (d.awake() != awake) {
+          if (!broken && d.awake() != awake) {
             awake = d.awake();
             if (awake) {
               // Draw first, light up after: see frame_drawn below
@@ -405,13 +407,13 @@ interval:
             id(leds_stale) = true;
           }
           const twd::Frame &f = d.frame();
-          if (awake) u.update(f, now);
+          if (awake && !broken) u.update(f, now);
 
           static float backlight_now = -1.0f;
           float backlight = f.backlight == twd::Backlight::OFF     ? 0.0f
                             : f.backlight == twd::Backlight::NIGHT ? ${brightness_night} / 100.0f
                                                                    : ${brightness_day} / 100.0f;
-          if (!id(frame_drawn)) backlight = 0.0f;
+          if (!id(frame_drawn) || broken) backlight = 0.0f;
           if (backlight != backlight_now) {
             backlight_now = backlight;
             id(set_backlight)->execute(backlight);
@@ -422,7 +424,7 @@ interval:
 
           static uint32_t led_now = 0;
           static float led_level_now = -1.0f;
-          float led_level = f.led_level * ${led_brightness} / 100.0f;
+          float led_level = broken ? 0.0f : f.led_level * ${led_brightness} / 100.0f;
           if (!id(feedback_flash)->is_running() && (id(leds_stale) || f.led != led_now || led_level != led_level_now)) {
             bool smooth = !id(leds_stale);
             id(leds_stale) = false;
@@ -468,6 +470,16 @@ switch:
       - lambda: twd::dial().set_display(true, twd::now());
     turn_off_action:
       - lambda: twd::dial().set_display(false, twd::now());
+
+binary_sensor:
+  # On when nothing can be shown (LVGL, the display or the memory of the picture failed at
+  # start-up). While it is on, every gesture is ignored and no order is sent.
+  - platform: template
+    id: display_problem
+    name: ${name_display_problem}
+    device_class: problem
+    entity_category: diagnostic
+    lambda: return twd::dial().display_failed();
 
 sensor:
   - platform: template

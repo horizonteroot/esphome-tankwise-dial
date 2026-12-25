@@ -7,6 +7,7 @@
 #include <lvgl.h>
 
 #include "esphome/core/hal.h"
+#include "esphome/core/log.h"
 
 #include "twd_core.h"
 #include "twd_render.h"
@@ -29,6 +30,20 @@ class Ui {
     lv_obj_add_event_cb(gfx, draw_cb_, LV_EVENT_DRAW_MAIN, this);
   }
   bool ready() const { return buf_ != nullptr; }
+
+  // Tells the core whether anything can be shown at all, every frame. It cannot when LVGL
+  // did not start, when the display driver did not start, or when there was no memory for
+  // the picture. The core then ignores every gesture and sends nothing (see
+  // Dial::set_display_failed). One line in the log, the first time. Returns true if failed.
+  bool check(Dial &d, bool lvgl_failed, bool panel_failed) {
+    bool failed = lvgl_failed || panel_failed || !ready();
+    if (failed && !d.display_failed()) {
+      ESP_LOGE("tankwise", "Display problem (%s): the ring, taps and presses are ignored and no order is sent",
+               lvgl_failed ? "LVGL did not start" : panel_failed ? "the display did not start" : "no memory for the picture");
+    }
+    d.set_display_failed(failed);
+    return failed;
+  }
   void set_simple(int level) { ren_.set_simple(level); }
   // Redraw everything on the next update (after the screen was off).
   void invalidate() { force_ = true; }
