@@ -59,7 +59,10 @@ light:
       - addressable_lambda:
           name: water_heater
           update_interval: 16ms
+          # The clock of the LEDs is here and not with the picture (animation_fps), so that
+          # a blink has some 60 steps of brightness per second
           lambda: |-
+            twd::leds().tick(twd::dial(), twd::now());
             for (int i = 0; i < it.size(); i++) {
               uint8_t r, g, b;
               twd::leds().pixel(i, r, g, b);

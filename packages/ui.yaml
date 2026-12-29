@@ -380,7 +380,7 @@ lvgl:
               text: ""
 
 interval:
-  # The clock of the dial: behaviour, orders, picture, backlight and LEDs
+  # The clock of the dial: behaviour, orders, picture, backlight and the flashes of the LEDs
   - interval: ${frame_ms}ms
     then:
       - lambda: |-
@@ -420,9 +420,8 @@ interval:
           }
 
           twd::Flash flash = d.pop_flash();
+          // The LEDs have their own clock, in packages/hardware.yaml
           if (flash != twd::Flash::NONE && awake && ${feedback}) twd::leds().flash(flash, now);
-
-          twd::leds().tick(d, now);
 
 switch:
   # Turns the screen on and off, and always shows its real state. Turning it on while it is

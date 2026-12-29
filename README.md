@@ -162,12 +162,12 @@ There is no buzzer: a short flash of the LEDs acknowledges each press and each c
 | Light | What it means |
 |---|---|
 | Blue, one blink per second | Hot water is running (needs `hot_water_meter_entity`). Any tap counts, not only a shower |
-| Orange-red, blinking | Heating. One blink per second at full power; slower with less power, down to one every 5 seconds |
+| Orange-red, blinking | Heating. One blink per second at the full power TankWise has learned; slower with less power, down to one every 5 seconds. Without a power reading, one per second |
 | Yellow, blinking | The same, with solar surplus only |
 | Steady, blue to green to orange-red | Not heating. The colour is the mean temperature of the tank |
 | Off | The **LED lights** switch is off, or there are no data from TankWise |
 
-They do not follow the screen: they go on when it turns off, also at night. The blue light is as quick as your meter: with one that reports whole liters every 15 seconds it starts up to 15 seconds late, or more with a small flow.
+They do not follow the screen: they stay lit while it is off, also at night. The blue light is as quick as your meter: with one that reports whole liters every 15 seconds it starts up to 15 seconds late, or more with a small flow.
 
 ## Entities in Home Assistant
 

@@ -44,13 +44,14 @@ class Leds {
   bool enabled = true;            // the switch
 
   // ---------- inputs ----------
-  // Total of the hot water meter, in liters. The first value only sets the reference.
+  // Total of the hot water meter, in liters. The first value only sets the reference, and so
+  // does the first one after the meter was unknown: what ran meanwhile is not running now.
   void set_meter(float liters, uint32_t now) {
     if (ok(liters) && ok(meter_) && liters > meter_ + 0.05f && liters < meter_ + 500.0f) {
       water_ = true;
       water_last_ = now;
     }
-    if (ok(liters)) meter_ = liters;
+    meter_ = liters;
   }
   void flash(Flash kind, uint32_t now) {
     flash_ = kind;
@@ -153,10 +154,11 @@ class Leds {
     if (r.heating == 1 || powered) return State::GRID;
     return ok(r.tank_temp) ? State::STEADY : State::OFF;
   }
-  // The power as a share of what the element takes. Without a reading (a plain relay) it is
-  // full power.
+  // The power as a share of what the element takes. Without a reading (a plain relay), or
+  // before TankWise has learned the power, it is full power. A reading of hardly any power is
+  // the slowest blink, not the fastest.
   float heating_rate_(const Remote &r) const {
-    if (!ok(r.actuator_power) || r.actuator_power <= 50.0f || !ok(r.heater_power) || r.heater_power <= 0.0f) return 1.0f;
+    if (!ok(r.actuator_power) || !ok(r.heater_power) || r.heater_power <= 0.0f) return 1.0f;
     return std::max(min_rate, std::min(1.0f, r.actuator_power / r.heater_power));
   }
   float hot_(const Remote &r) const {

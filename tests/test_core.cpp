@@ -1,6 +1,7 @@
 // Unit tests of the behaviour (dial/twd_core.h) and of the renderer (dial/twd_render.h).
 // Plain C++: c++ -std=c++17 -o test_core tests/test_core.cpp && ./test_core
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -1017,6 +1018,7 @@ static void test_led_states() {
   l.d.r.heating = 1;
   l.d.r.origin = Origin::GRID;
   l.d.r.actuator = Actuator::ON;
+  l.d.r.actuator_power = NA;
   l.run(1000);
   CHECK(l.leds.state() == Leds::State::GRID);
   CHECK(near(l.leds.color(), Leds::GRID_COLOR));
@@ -1031,6 +1033,19 @@ static void test_led_states() {
   l.d.r.actuator_power = 100;
   l.run(50);
   CHECK(std::fabs(l.leds.rate() - 0.2f) < 0.001f);
+  // A reading below what counts as heating is still the slowest blink, never the fastest
+  l.d.r.actuator_power = 20;
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::GRID);
+  CHECK(std::fabs(l.leds.rate() - 0.2f) < 0.001f);
+  l.d.r.actuator_power = 0;
+  CHECK_EQ(l.blinks(20000, jump), 4);
+  // The power not learned yet: one per second
+  l.d.r.heater_power = NA;
+  l.d.r.actuator_power = 100;
+  l.run(50);
+  CHECK(std::fabs(l.leds.rate() - 1.0f) < 0.001f);
+  l.d.r.heater_power = 1500;
   // More than the learned power is not faster than one per second
   l.d.r.actuator_power = 1700;
   l.run(50);
@@ -1123,6 +1138,16 @@ static void test_led_water() {
   l.leds.set_meter(1005, l.now);
   l.run(50);
   CHECK(l.leds.state() == Leds::State::GRID);
+  // Neither are the liters that ran while the meter was unknown
+  l.leds.set_meter(NA, l.now);
+  l.leds.set_meter(1030, l.now);
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::GRID);
+  l.leds.set_meter(1031, l.now);
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::WATER);
+  l.run(35000);
+  CHECK(l.leds.state() == Leds::State::GRID);
   // Liters that ran while disconnected are not running now
   l.d.set_connected(false);
   l.run(1000);
@@ -1139,7 +1164,7 @@ static void test_led_switch_and_screen() {
   l.d.set_display(true, l.now);
   l.run(61000);
   CHECK(!l.d.awake());
-  CHECK(!l.dark());  // the screen is off and the LEDs go on
+  CHECK(!l.dark());  // the screen is off and the LEDs stay lit
   l.leds.enabled = false;
   CHECK(l.dark());
   l.leds.flash(Flash::PRESS, l.now);
@@ -1175,6 +1200,52 @@ static void test_led_switch_and_screen() {
   CHECK(jump < 0.17f);
 }
 
+// Every change of state, at the pace of the device (a frame every 16 ms): the brightness
+// never jumps, the switch darkens every state, and so it does with a flash on top.
+static void test_led_changes() {
+  Lamp l;
+  l.leds.set_meter(1000, l.now);
+  l.d.r.heater_power = 1530;
+  l.d.r.cutoff = 65.6f;
+  int water = 0;
+  auto steady = [&] { l.d.r.heating = 0, l.d.r.origin = Origin::NONE, l.d.r.actuator = Actuator::OFF, l.d.r.actuator_power = 0; };
+  auto grid = [&] { l.d.r.heating = 1, l.d.r.origin = Origin::GRID, l.d.r.actuator = Actuator::ON, l.d.r.actuator_power = 1530; };
+  auto solar = [&] { l.d.r.heating = 1, l.d.r.origin = Origin::SOLAR, l.d.r.actuator = Actuator::AUTOMATIC, l.d.r.actuator_power = 400; };
+  auto tap = [&] { l.leds.set_meter(1000 + ++water, l.now); };
+  auto unknown = [&] { steady(), l.d.r.tank_temp = NA; };
+  auto known = [&] { l.d.r.tank_temp = 50; };
+  struct Step { std::function<void()> go; Leds::State state; uint32_t ms; };
+  std::vector<Step> steps = {
+      {steady, Leds::State::STEADY, 3000}, {grid, Leds::State::GRID, 2300},   {steady, Leds::State::STEADY, 3000},
+      {solar, Leds::State::SOLAR, 3700},   {grid, Leds::State::GRID, 2450},   {solar, Leds::State::SOLAR, 1900},
+      {tap, Leds::State::WATER, 5250},     {steady, Leds::State::WATER, 500}, {grid, Leds::State::WATER, 500},
+      {[] {}, Leds::State::GRID, 31000},   {tap, Leds::State::WATER, 3000},   {steady, Leds::State::WATER, 500},
+      {[] {}, Leds::State::STEADY, 33000}, {unknown, Leds::State::OFF, 3000}, {grid, Leds::State::GRID, 2800},
+      {unknown, Leds::State::OFF, 3000},   {known, Leds::State::STEADY, 3000},
+  };
+  float jump = 0, before = l.leds.level();
+  for (int pass = 0; pass < 2; pass++) {
+    l.leds.enabled = pass == 0;
+    for (const Step &s : steps) {
+      s.go();
+      for (uint32_t end = l.now + s.ms; l.now < end;) {
+        l.now += 16;
+        l.d.tick(l.now);
+        l.leds.tick(l.d, l.now);
+        jump = std::max(jump, std::fabs(l.leds.level() - before));
+        before = l.leds.level();
+        if (pass == 1) {
+          if (l.now % 800 < 16) l.leds.flash(Flash::CONFIRM, l.now);
+          CHECK(l.dark());
+        }
+      }
+      CHECK(l.leds.state() == s.state);
+    }
+  }
+  CHECK(jump < 0.11f);
+  CHECK(jump > 0.04f);  // and it did blink
+}
+
 int main() {
   test_calculations();
   test_boot();
@@ -1198,6 +1269,7 @@ int main() {
   test_led_temperature();
   test_led_water();
   test_led_switch_and_screen();
+  test_led_changes();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

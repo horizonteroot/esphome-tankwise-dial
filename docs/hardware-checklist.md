@@ -68,7 +68,7 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 
 ## 8. Screen off and on
 
-- [ ] The screen turns off after `screen_timeout`; the LEDs go on.
+- [ ] The screen turns off after `screen_timeout`; the LEDs stay lit.
 - [ ] The first gesture only turns it on.
 - [ ] The *Display* switch in Home Assistant follows the real state, and works both ways.
 - [ ] Turning the switch on while the screen is on restarts the time-out.
