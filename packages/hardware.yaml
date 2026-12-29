@@ -2,6 +2,16 @@
 # Pins from the manufacturer's schematic (v1.0). GPIO3, GPIO45 and GPIO46 are strapping pins:
 # they are only read or driven after boot, which is safe.
 
+esphome:
+  on_boot:
+    # The effect runs all the time: switch, brightness and colours are decided in twd_leds.h
+    - priority: -100
+      then:
+        - light.turn_on:
+            id: led_ring
+            brightness: 100%
+            effect: water_heater
+
 spi:
   - id: lcd_spi
     clk_pin: GPIO10
@@ -42,7 +52,19 @@ light:
     channel_colors: GRB
     restore_mode: ALWAYS_OFF
     default_transition_length: 0s
+    # dial/twd_leds.h already corrects the values for the eye
+    gamma_correct: 1.0
     internal: true
+    effects:
+      - addressable_lambda:
+          name: water_heater
+          update_interval: 16ms
+          lambda: |-
+            for (int i = 0; i < it.size(); i++) {
+              uint8_t r, g, b;
+              twd::leds().pixel(i, r, g, b);
+              it[i] = Color(r, g, b);
+            }
 
 display:
   - platform: mipi_spi
@@ -117,24 +139,4 @@ script:
           auto call = id(backlight).make_call();
           call.set_state(level > 0.0f);
           if (level > 0.0f) call.set_brightness(level);
-          call.perform();
-  # Colour (0 to 1 each) and level (0 to 1) of the light ring
-  - id: set_leds
-    mode: restart
-    parameters:
-      red: float
-      green: float
-      blue: float
-      level: float
-      fade_ms: int
-    then:
-      - lambda: |-
-          auto call = id(led_ring).make_call();
-          bool on = level > 0.004f && (red + green + blue) > 0.0f;
-          call.set_state(on);
-          if (on) {
-            call.set_rgb(red, green, blue);
-            call.set_brightness(level);
-          }
-          call.set_transition_length(fade_ms);
           call.perform();

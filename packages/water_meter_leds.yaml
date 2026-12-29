@@ -1,0 +1,9 @@
+# The hot water meter for the LEDs. They stop long before the Shower screen does, so they
+# follow the meter on their own (dial/twd_leds.h).
+
+sensor:
+  - platform: homeassistant
+    id: ha_hot_water_meter_leds
+    entity_id: ${hot_water_meter_entity}
+    on_value:
+      - lambda: twd::leds().set_meter(x, twd::now());

@@ -34,9 +34,14 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 - [ ] A touch does not count twice, and holding a finger down does not repeat.
 - [ ] Optional: with a more detailed log level, the touch coordinates match where you touch. *Otherwise: `touch_swap_xy`, `touch_mirror_x`, `touch_mirror_y`.*
 
-## 5. Light ring and board LED
+## 5. LEDs and board LED
 
-- [ ] The 5 LEDs light and take the colour of each screen (orange at rest, blue in a shower, yellow with solar...). *Wrong colours: `channel_colors` of the LED strip.*
+- [ ] Not heating, the 5 LEDs are steady, in a colour between blue and orange-red. *Red and green swapped: `channel_colors` of the LED strip.*
+- [ ] Heating from the grid: orange-red, one blink per second, rising and falling smoothly.
+- [ ] Heating with surplus: yellow, and slower with less power.
+- [ ] A hot tap open: blue, one blink per second, and it ends about `led_water_end_delay` after the last liter. *It stops and starts during a shower: raise it.*
+- [ ] Orange-red and yellow are easy to tell apart, and the steady light has no visible grain. *Colours: `dial/twd_leds.h`.*
+- [ ] The *LED lights* switch turns them off and on; after a power cut it is as you left it.
 - [ ] The brightness is comfortable. *`led_brightness`.*
 - [ ] The flash on each press is visible but short.
 - [ ] The LED of the board (GPIO40, lit by a low level) stays off at all times.
@@ -63,7 +68,7 @@ Substitutions are at the top of `tankwise-dial.yaml`; pins are in `packages/hard
 
 ## 8. Screen off and on
 
-- [ ] The screen and the light ring turn off after `screen_timeout`.
+- [ ] The screen turns off after `screen_timeout`; the LEDs go on.
 - [ ] The first gesture only turns it on.
 - [ ] The *Display* switch in Home Assistant follows the real state, and works both ways.
 - [ ] Turning the switch on while the screen is on restarts the time-out.

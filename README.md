@@ -37,7 +37,7 @@ Nothing else. Colours, touch, ring direction, frame rate, start-up, sleep, the p
 - **The plan for the next 24 hours** around the edge of the screen: grid heatings with their cost, the solar window and your appointments.
 - **Appointment liters and TankWise mode**, changed with the ring.
 - **The three temperatures** (outlet, bottom of the tank, cold inlet), from TankWise or from probes wired to the dial.
-- **The light ring** (5 LEDs) takes the colour of each screen.
+- **What the water heater is doing at a glance**, with the 5 LEDs, also while the screen is off. See [The LEDs](#the-leds).
 - **English or Spanish**, chosen when you install it.
 
 Every order is checked: if TankWise does not confirm it within 5 seconds, the dial goes back to the real state and shows *Not applied*. Without connection no order is sent or stored, so nothing happens later by surprise. A value that is missing shows as `--`, never as a zero or as an old reading.
@@ -100,8 +100,10 @@ All of them are at the top of [tankwise-dial.yaml](tankwise-dial.yaml).
 | `brightness_day` | `100` | Backlight during the day, in % |
 | `brightness_night` | `10` | Backlight at night, in % |
 | `night_start`, `night_end` | `22:00`, `07:00` | Night hours. The same value in both = no night |
-| `led_brightness` | `40` | Light ring, in %. `0` = always off |
-| `feedback` | `true` | Short flash of the light ring on each press and when TankWise confirms an order |
+| `led_brightness` | `40` | The 5 LEDs, in %. `0` = always off |
+| `led_cold_temperature` | `38` | With the tank at this many °C or less the LEDs are blue. At the cut-off temperature they are orange-red |
+| `led_water_end_delay` | `35s` | The blue blink ends this long after the last liter. Keep it above two updates of your hot water meter |
+| `feedback` | `true` | Short flash of the LEDs on each press and when TankWise confirms an order |
 | `boot_min_time` | `3s` | The start-up logo stays at least this long |
 | `boot_timeout` | `15s` | Without connection for this long after start-up, the dial goes to Offline (and keeps trying) |
 
@@ -153,13 +155,26 @@ There are two gestures: **turn** the ring and **press** it (pressing the ring or
 - With TankWise in Off mode the ring does not offer to heat, because TankWise would refuse.
 - Without connection the dial is read-only: it shows the outlet temperature if it has its own probe, and pressing shows the probes.
 
-There is no buzzer: a short flash of the light ring acknowledges each press and each confirmed order, and the ring marker gives a visible bump at either end of the range. `feedback: "false"` turns the flashes off.
+There is no buzzer: a short flash of the LEDs acknowledges each press and each confirmed order, and the ring marker gives a visible bump at either end of the range. `feedback: "false"` turns the flashes off.
+
+### The LEDs
+
+| Light | What it means |
+|---|---|
+| Blue, one blink per second | Hot water is running (needs `hot_water_meter_entity`). Any tap counts, not only a shower |
+| Orange-red, blinking | Heating. One blink per second at full power; slower with less power, down to one every 5 seconds |
+| Yellow, blinking | The same, with solar surplus only |
+| Steady, blue to green to orange-red | Not heating. The colour is the mean temperature of the tank |
+| Off | The **LED lights** switch is off, or there are no data from TankWise |
+
+They do not follow the screen: they go on when it turns off, also at night. The blue light is as quick as your meter: with one that reports whole liters every 15 seconds it starts up to 15 seconds late, or more with a small flow.
 
 ## Entities in Home Assistant
 
 | Entity (English) | What it is |
 |---|---|
 | Switch **Display** | The real state of the screen. Turn it off or on from Home Assistant; turning it on while it is on restarts the time-out |
+| Switch **LED lights** | Turns the 5 LEDs on and off. On the first time; after a restart, as it was left |
 | Sensors **Chip temperature**, **WiFi signal**, **Uptime** | Diagnostics |
 | Binary sensor **Display problem** | Diagnostic. On when the firmware knows nothing can be shown: the screen driver or LVGL did not start, or there was no memory for the picture. While it is on the ring, the touch and the push button are ignored and no order is sent to TankWise; WiFi, the probes and updates keep working. **It cannot see a loose cable, a dead panel or a dead backlight:** the screen never answers back |
 | Sensor **Frame rate** | Diagnostic, disabled by default |

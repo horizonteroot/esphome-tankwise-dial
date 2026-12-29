@@ -1,5 +1,5 @@
 # =====================================================================
-#  TankWise Dial 0.1.2: a round display with a rotary ring for a water heater managed by
+#  TankWise Dial 0.2.0: a round display with a rotary ring for a water heater managed by
 #  TankWise (https://github.com/horizonteroot/ha-tankwise), for ESPHome.
 #
 #  Hardware: Elecrow CrowPanel 1.28" Rotary Display (ESP32-S3, 240x240 round touch screen,
@@ -54,8 +54,11 @@ substitutions:
   brightness_night: "10"          # backlight at night, in %
   night_start: "22:00"            # night hours (the same start and end = no night)
   night_end: "07:00"
-  led_brightness: "40"            # light ring (the 5 LEDs), in %. 0 = always off
-  # Visual feedback instead of sound: a short flash of the light ring when you press and
+  led_brightness: "40"            # the 5 LEDs, in %. 0 = always off
+  led_cold_temperature: "38"      # tank at this many °C or less = blue; at the cut-off = orange-red
+  led_water_end_delay: 35s        # the blue blink ends this long after the last liter: more than
+                                  # two updates of the hot water meter
+  # Visual feedback instead of sound: a short flash of the LEDs when you press and
   # when TankWise confirms an order, and a visible stop at the ends of the ring.
   feedback: "true"
 
@@ -99,11 +102,12 @@ esphome:
   min_version: 2026.12.0
   project:
     name: horizonteroot.esphome-tankwise-dial
-    version: "0.1.2"
+    version: "0.2.0"
   includes:
     - dial/twd_core.h
     - dial/twd_render.h
     - dial/twd_esphome.h
+    - dial/twd_leds.h
 
 packages:
   language: !include lang/${language}.yaml
@@ -113,4 +117,5 @@ packages:
   tankwise: !include packages/tankwise.yaml
   appointment: !include packages/${ 'appointment' if appointment_id else 'none' }.yaml
   water_meter: !include packages/${ 'water_meter' if hot_water_meter_entity else 'none' }.yaml
+  water_meter_leds: !include packages/${ 'water_meter_leds' if hot_water_meter_entity else 'none' }.yaml
   probes: !include packages/probes.yaml

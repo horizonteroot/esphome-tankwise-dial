@@ -27,7 +27,7 @@ The shared code has no `#ifdef` for either board. What differs is chosen from ou
 | What | Here | In the knob |
 |---|---|---|
 | Size of the picture | 240, the size of the design: `twd_render.h` looks for a `twd_board.h` next to it and there is none here | `knob/twd_board.h` defines `TWD_SIZE 360` |
-| Light ring (`Flash`, `Dial::pop_flash()`) | Read every frame in `packages/ui.yaml` | Never read: that board has no lights |
+| Flashes of the LEDs (`Flash`, `Dial::pop_flash()`) | Read every frame in `packages/ui.yaml` | Never read: that board has no lights |
 | Vibration (`Haptic`, `Dial::pop_haptic()`) | **Off**: never read. The core still notes what a hand would feel; nothing here asks for it | Read every frame and passed to its haptic driver |
 | Last outlet temperature and its age on the Offline screen (`Config::offline_hold_ms`) | **Off**: 0, the default. Offline shows the dial's own probes, and `--` without them | 30 minutes |
 | Bottom temperature from an entity (`Config::bottom_from_entity`, `Remote::bottom`) | **Off**: the default. The Probes screen shows the dial's own probe or the layer TankWise estimates | On, fed by its `packages/bottom_probe.yaml` |
@@ -51,9 +51,10 @@ Texts are LVGL labels, declared in `packages/ui.yaml`, and did not change.
 
 | Here | Why |
 |---|---|
-| `packages/hardware.yaml`, `packages/device.yaml` | The board: screen, ring, push button, light ring |
+| `packages/hardware.yaml`, `packages/device.yaml` | The board: screen, ring, push button, LEDs |
+| `dial/twd_leds.h`, `packages/water_meter_leds.yaml` | What the 5 LEDs say. The knob has none. `Frame::led` of the shared core is not used here any more |
 | `packages/probes.yaml`, `packages/probes/` | The local probes. The knob has an optional Home Assistant entity instead |
-| `packages/ui.yaml` | The widgets at the size of the design, the light ring. The knob's are 1.5 times bigger and drive a vibration motor |
+| `packages/ui.yaml` | The widgets at the size of the design, the LEDs and their switch. The knob's are 1.5 times bigger and drive a vibration motor |
 | `lang/*.yaml` | "Press" instead of "Tap"; the knob has a few texts more |
 | `dev/twd_sim.h`, `tests/` | Each repository tests the options it runs with |
 

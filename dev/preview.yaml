@@ -32,6 +32,8 @@ substitutions:
   night_start: "22:00"
   night_end: "07:00"
   led_brightness: "40"
+  led_cold_temperature: "38"
+  led_water_end_delay: 35s
   feedback: "true"
   boot_min_time: 3s
   boot_timeout: 15s
@@ -49,6 +51,7 @@ esphome:
     - ../dial/twd_core.h
     - ../dial/twd_render.h
     - ../dial/twd_esphome.h
+    - ../dial/twd_leds.h
     - twd_sim.h
 
 packages:
@@ -93,15 +96,6 @@ script:
       level: float
     then:
       - lambda: ESP_LOGI("preview", "Backlight %.0f %%", level * 100.0f);
-  - id: set_leds
-    parameters:
-      red: float
-      green: float
-      blue: float
-      level: float
-      fade_ms: int
-    then:
-      - lambda: ESP_LOGD("preview", "Light ring %.2f %.2f %.2f at %.0f %%", red, green, blue, level * 100.0f);
   # A TankWise that does what it is told, a moment later
   - id: run_command
     mode: queued

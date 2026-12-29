@@ -56,6 +56,7 @@ substitutions:
 
   # --- Entity names in Home Assistant ---
   name_display: "Pantalla"
+  name_led_lights: "Luces LED"
   name_display_problem: "Problema de pantalla"
   name_frame_rate: "Fotogramas por segundo"
   name_chip_temperature: "Temperatura del chip"

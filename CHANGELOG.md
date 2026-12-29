@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+Still **not tested on the real device**.
+
+- The 5 LEDs now show what the water heater is doing instead of the colour of the screen, and they go on when the screen is off:
+  - **Hot water running** (with a hot water meter): blue, one blink per second. It wins over the rest.
+  - **Heating:** orange-red, or yellow when only solar surplus is used. The blinks follow the power: one per second at the full power TankWise has learned, and never slower than one every 5 seconds.
+  - **Not heating:** steady, from blue at `led_cold_temperature` (38 °C) or less, through green, to orange-red at the cut-off temperature.
+  - **Without data** from TankWise: off.
+- A blink is a smooth rise and fall of the brightness, and changes of state fade.
+- New switch **LED lights**: on the first time, and after a restart as it was left. Off also silences the feedback flashes.
+- New substitutions `led_cold_temperature` and `led_water_end_delay`.
+- The logic is in `dial/twd_leds.h`, which only this board has. The files shared with esphome-tankwise-knob did not change.
+- Tests: colours, speeds, priorities, the end of the water, the switch and the screen off.
+
 ## 0.1.2
 
 Still **not tested on the real device**.

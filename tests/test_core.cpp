@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "../dev/twd_sim.h"
+#include "../dial/twd_leds.h"
 #include "../dial/twd_render.h"
 
 using namespace twd;
@@ -962,6 +963,218 @@ static void test_display_failed() {
   CHECK(commands(z).empty());
 }
 
+// ---------- LEDs (dial/twd_leds.h) ----------
+
+struct Lamp {
+  Leds leds;
+  Dial d;
+  uint32_t now;
+  Lamp() : d(ready(now)) { leds.tick(d, now); }
+  void run(uint32_t ms) {
+    for (uint32_t end = now + ms; now < end;) {
+      now += 50;
+      d.tick(now);
+      leds.tick(d, now);
+    }
+  }
+  // Blinks in a stretch of time, counted as the brightness going up through the middle; and
+  // the biggest jump between two frames.
+  int blinks(uint32_t ms, float &jump) {
+    int n = 0;
+    jump = 0;
+    float before = leds.level();
+    for (uint32_t end = now + ms; now < end;) {
+      run(50);
+      if (before < 0.5f && leds.level() >= 0.5f) n++;
+      jump = std::max(jump, std::fabs(leds.level() - before));
+      before = leds.level();
+    }
+    return n;
+  }
+  bool dark() const {
+    for (int i = 0; i < Leds::COUNT; i++) {
+      uint8_t r, g, b;
+      leds.pixel(i, r, g, b);
+      if (r || g || b) return false;
+    }
+    return true;
+  }
+};
+static bool near(Rgb a, uint32_t hex, float by = 0.03f) {
+  Rgb b = rgb(hex);
+  return std::fabs(a.r - b.r) < by && std::fabs(a.g - b.g) < by && std::fabs(a.b - b.b) < by;
+}
+
+static void test_led_states() {
+  Lamp l;
+  float jump;
+  CHECK(l.leds.state() == Leds::State::STEADY);
+  l.run(1000);
+  CHECK_EQ(l.blinks(5000, jump), 0);
+  CHECK(jump < 0.001f);
+  CHECK(!l.dark());
+  // Grid with a plain relay (no power reading): one blink per second, smooth
+  l.d.r.heating = 1;
+  l.d.r.origin = Origin::GRID;
+  l.d.r.actuator = Actuator::ON;
+  l.run(1000);
+  CHECK(l.leds.state() == Leds::State::GRID);
+  CHECK(near(l.leds.color(), Leds::GRID_COLOR));
+  CHECK_EQ(l.blinks(10000, jump), 10);
+  CHECK(jump < 0.17f);
+  // Half power, half the speed; the diverter in manual
+  l.d.r.actuator = Actuator::MANUAL;
+  l.d.r.heater_power = 1500;
+  l.d.r.actuator_power = 750;
+  CHECK_EQ(l.blinks(20000, jump), 10);
+  // Hardly any power: one blink every 5 s, not every 15
+  l.d.r.actuator_power = 100;
+  l.run(50);
+  CHECK(std::fabs(l.leds.rate() - 0.2f) < 0.001f);
+  // More than the learned power is not faster than one per second
+  l.d.r.actuator_power = 1700;
+  l.run(50);
+  CHECK(std::fabs(l.leds.rate() - 1.0f) < 0.001f);
+  // Surplus only: yellow, also at the speed of the power
+  l.d.r.heating = 0;
+  l.d.r.origin = Origin::NONE;
+  l.d.r.actuator = Actuator::AUTOMATIC;
+  l.d.r.actuator_power = 750;
+  l.run(1000);
+  CHECK(l.leds.state() == Leds::State::SOLAR);
+  CHECK(near(l.leds.color(), Leds::SOLAR_COLOR));
+  CHECK(std::fabs(l.leds.rate() - 0.5f) < 0.001f);
+  l.d.r.heating = 1;
+  l.d.r.origin = Origin::SOLAR;
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::SOLAR);
+  // The regulator in automatic, but TankWise says it is paying for it: not solar only
+  for (Origin o : {Origin::GRID, Origin::RESCUE, Origin::BOOST}) {
+    l.d.r.origin = o;
+    l.run(50);
+    CHECK(l.leds.state() == Leds::State::GRID);
+  }
+}
+
+static void test_led_temperature() {
+  CHECK(near(Leds::temperature_color(1.0f), Leds::GRID_COLOR));
+  CHECK(near(Leds::temperature_color(2.0f), Leds::GRID_COLOR));
+  Rgb cold = Leds::temperature_color(0), middle = Leds::temperature_color(0.55f);
+  CHECK(cold.b > 0.9f && cold.r < 0.2f);
+  CHECK(middle.g > middle.b && middle.g > middle.r);
+  CHECK(near(Leds::temperature_color(-1), 0x1A80FF));
+  // No jump of colour anywhere on the scale
+  Rgb last = cold;
+  for (int i = 1; i <= 1000; i++) {
+    Rgb c = Leds::temperature_color(i / 1000.0f);
+    CHECK(std::fabs(c.r - last.r) < 0.02f && std::fabs(c.g - last.g) < 0.02f && std::fabs(c.b - last.b) < 0.02f);
+    last = c;
+  }
+  Lamp l;
+  l.d.r.cutoff = 65.6f;
+  l.d.r.tank_temp = 65.6f;
+  l.run(2000);
+  CHECK(near(l.leds.color(), Leds::GRID_COLOR));
+  l.d.r.tank_temp = 38;
+  l.run(2000);
+  CHECK(l.leds.color().b > 0.9f && l.leds.color().r < 0.2f);
+  // Temperature unknown: no light instead of a wrong one
+  l.d.r.tank_temp = NA;
+  l.run(2000);
+  CHECK(l.leds.state() == Leds::State::OFF);
+  CHECK(l.dark());
+}
+
+static void test_led_water() {
+  Lamp l;
+  float jump;
+  l.leds.set_meter(1000, l.now);
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::STEADY);  // the first reading is only the reference
+  l.d.r.heating = 1;
+  l.d.r.origin = Origin::GRID;
+  l.d.r.heater_power = 1500;
+  l.d.r.actuator_power = 300;
+  l.run(1000);
+  // Water wins over heating, and does not follow the power
+  l.leds.set_meter(1001, l.now);
+  l.run(1000);
+  CHECK(l.leds.state() == Leds::State::WATER);
+  CHECK(near(l.leds.color(), Leds::WATER_COLOR));
+  CHECK_EQ(l.blinks(10000, jump), 10);
+  CHECK(jump < 0.17f);
+  // One liter every 30 s (two updates of the meter) is still water running
+  for (int i = 2; i < 6; i++) {
+    l.leds.set_meter(1000 + i, l.now);
+    for (int t = 0; t < 30; t++) {
+      l.run(1000);
+      CHECK(l.leds.state() == Leds::State::WATER);
+    }
+  }
+  l.run(4900);
+  CHECK(l.leds.state() == Leds::State::WATER);
+  l.run(200);
+  CHECK(l.leds.state() == Leds::State::GRID);  // and back to what it was doing
+  // The same total again, a meter that restarts from 0, and an unknown value are not water
+  l.leds.set_meter(1005, l.now);
+  l.leds.set_meter(NA, l.now);
+  l.leds.set_meter(1005, l.now);
+  l.leds.set_meter(0, l.now);
+  l.leds.set_meter(1005, l.now);
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::GRID);
+  // Liters that ran while disconnected are not running now
+  l.d.set_connected(false);
+  l.run(1000);
+  l.d.set_connected(true);
+  sim::base(l.d, "Morning", "Evening");
+  l.leds.set_meter(1040, l.now);
+  l.run(50);
+  CHECK(l.leds.state() == Leds::State::STEADY);
+}
+
+static void test_led_switch_and_screen() {
+  Lamp l;
+  l.d.cfg.screen_timeout_ms = 60000;
+  l.d.set_display(true, l.now);
+  l.run(61000);
+  CHECK(!l.d.awake());
+  CHECK(!l.dark());  // the screen is off and the LEDs go on
+  l.leds.enabled = false;
+  CHECK(l.dark());
+  l.leds.flash(Flash::PRESS, l.now);
+  CHECK(l.dark());  // off is off, flashes included
+  l.leds.enabled = true;
+  uint8_t r, g, b;
+  l.leds.pixel(0, r, g, b);
+  CHECK(r == g && g == b && r > 100);
+  l.run(100);
+  l.leds.pixel(0, r, g, b);
+  CHECK(!(r == g && g == b));  // the flash is over
+  l.leds.brightness = 0;
+  CHECK(l.dark());
+  l.leds.brightness = 0.4f;
+  l.d.set_connected(false);
+  l.run(2000);
+  CHECK(l.leds.state() == Leds::State::OFF);
+  CHECK(l.dark());
+  // The clock of the device goes back to 0 every 49 days: nothing jumps
+  Lamp w;
+  w.d.r.heating = 1;
+  w.d.r.origin = Origin::GRID;
+  w.run(1000);
+  w.now = 0xFFFFFFFFu - 2000;
+  w.leds.tick(w.d, w.now);
+  float before = w.leds.level(), jump = 0;
+  for (int i = 0; i < 100; i++) {
+    w.now += 50;
+    w.leds.tick(w.d, w.now);
+    jump = std::max(jump, std::fabs(w.leds.level() - before));
+    before = w.leds.level();
+  }
+  CHECK(jump < 0.17f);
+}
+
 int main() {
   test_calculations();
   test_boot();
@@ -981,6 +1194,10 @@ int main() {
   test_screen();
   test_all_screens();
   test_renderer();
+  test_led_states();
+  test_led_temperature();
+  test_led_water();
+  test_led_switch_and_screen();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

@@ -10,6 +10,7 @@ substitutions:
   boot_min_ms: ${ ((boot_min_time[:-2] | float) if boot_min_time.endswith('ms') else (boot_min_time[:-3] | float) * 60000 if boot_min_time.endswith('min') else (boot_min_time[:-1] | float) * 1000) | int }
   boot_timeout_ms: ${ ((boot_timeout[:-2] | float) if boot_timeout.endswith('ms') else (boot_timeout[:-3] | float) * 60000 if boot_timeout.endswith('min') else (boot_timeout[:-1] | float) * 1000) | int }
   shower_end_ms: ${ ((shower_end_delay[:-2] | float) if shower_end_delay.endswith('ms') else (shower_end_delay[:-3] | float) * 60000 if shower_end_delay.endswith('min') else (shower_end_delay[:-1] | float) * 1000) | int }
+  led_water_end_ms: ${ ((led_water_end_delay[:-2] | float) if led_water_end_delay.endswith('ms') else (led_water_end_delay[:-3] | float) * 60000 if led_water_end_delay.endswith('min') else (led_water_end_delay[:-1] | float) * 1000) | int }
   night_start_min: ${ (night_start.split(':')[0] | int) * 60 + (night_start.split(':')[1] | int) }
   night_end_min: ${ (night_end.split(':')[0] | int) * 60 + (night_end.split(':')[1] | int) }
   frame_ms: ${ (1000 / (animation_fps | int)) | int }
@@ -36,6 +37,10 @@ esphome:
             c.has_local_outlet = ${probe_outlet};
             c.has_local_bottom = ${probe_tank};
             c.has_local_inlet = ${probe_inlet};
+            twd::Leds &leds = twd::leds();
+            leds.brightness = ${led_brightness} / 100.0f;
+            leds.cold = ${led_cold_temperature};
+            leds.water_end_ms = ${led_water_end_ms};
             twd::Strings &s = c.s;
             s.connecting = "${t_connecting}";
             s.outlet_fmt = "${t_outlet_fmt}";
@@ -112,10 +117,6 @@ globals:
   - id: frame_drawn
     type: bool
     initial_value: "false"
-  # The light ring has to be set again (after a feedback flash)
-  - id: leds_stale
-    type: bool
-    initial_value: "true"
 
 # Barlow Semi Condensed (SIL Open Font License, see fonts/OFL.txt), with the characters of
 # English and Spanish. The biggest sizes only carry what a number needs.
@@ -379,7 +380,7 @@ lvgl:
               text: ""
 
 interval:
-  # The clock of the dial: behaviour, orders, picture, backlight and light ring
+  # The clock of the dial: behaviour, orders, picture, backlight and LEDs
   - interval: ${frame_ms}ms
     then:
       - lambda: |-
@@ -404,7 +405,6 @@ interval:
             } else {
               id(lv).set_paused(true, false);
             }
-            id(leds_stale) = true;
           }
           const twd::Frame &f = d.frame();
           if (awake && !broken) u.update(f, now);
@@ -420,43 +420,9 @@ interval:
           }
 
           twd::Flash flash = d.pop_flash();
-          if (flash != twd::Flash::NONE && awake && ${feedback}) id(feedback_flash)->execute((int) flash);
+          if (flash != twd::Flash::NONE && awake && ${feedback}) twd::leds().flash(flash, now);
 
-          static uint32_t led_now = 0;
-          static float led_level_now = -1.0f;
-          float led_level = broken ? 0.0f : f.led_level * ${led_brightness} / 100.0f;
-          if (!id(feedback_flash)->is_running() && (id(leds_stale) || f.led != led_now || led_level != led_level_now)) {
-            bool smooth = !id(leds_stale);
-            id(leds_stale) = false;
-            led_now = f.led;
-            led_level_now = led_level;
-            id(set_leds)->execute(((f.led >> 16) & 0xFF) / 255.0f, ((f.led >> 8) & 0xFF) / 255.0f, (f.led & 0xFF) / 255.0f,
-                                  led_level, smooth ? 300 : 0);
-          }
-
-script:
-  # A flash of the light ring, shorter than 100 ms, in place of a click or a buzz
-  - id: feedback_flash
-    mode: restart
-    parameters:
-      kind: int
-    then:
-      - lambda: |-
-          float level = ${led_brightness} / 100.0f;
-          if (level > 0.0f) level = std::min(1.0f, level * 2.0f + 0.2f);
-          switch ((twd::Flash) kind) {
-            case twd::Flash::ERROR:
-              id(set_leds)->execute(1.0f, 0.1f, 0.1f, level, 0);
-              break;
-            case twd::Flash::LIMIT:
-              id(set_leds)->execute(1.0f, 0.69f, 0.13f, level, 0);
-              break;
-            default:
-              id(set_leds)->execute(1.0f, 1.0f, 1.0f, level, 0);
-              break;
-          }
-      - delay: 70ms
-      - lambda: id(leds_stale) = true;
+          twd::leds().tick(d, now);
 
 switch:
   # Turns the screen on and off, and always shows its real state. Turning it on while it is
@@ -470,6 +436,17 @@ switch:
       - lambda: twd::dial().set_display(true, twd::now());
     turn_off_action:
       - lambda: twd::dial().set_display(false, twd::now());
+  # The LEDs, whatever the screen does. On the first time; after a restart, as it was left.
+  - platform: template
+    id: led_switch
+    name: ${name_led_lights}
+    icon: mdi:led-on
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    turn_on_action:
+      - lambda: twd::leds().enabled = true;
+    turn_off_action:
+      - lambda: twd::leds().enabled = false;
 
 binary_sensor:
   # On when nothing can be shown (LVGL, the display or the memory of the picture failed at
