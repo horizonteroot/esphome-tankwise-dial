@@ -2,7 +2,8 @@
 //
 // Only for this board: the knob has no lights (docs/shared-code.md). It reads the same Dial
 // the screens use and does not change it. The LEDs show the state of the water heater, not
-// the screen, so they keep working while the screen is off.
+// the screen, so they keep working while the screen is off; set_off_delay() can turn them
+// off some time after the screen.
 //
 //   hot water running   blue, one blink per second
 //   heating             orange-red, or yellow with solar surplus only. The blinks follow the
@@ -35,6 +36,7 @@ class Leds {
   static constexpr float STEADY_LEVEL = 0.85f;
   static constexpr float GAMMA = 2.2f;
   static constexpr uint32_t FLASH_MS = 70;
+  static constexpr float FADE_OUT_S = 2.0f, FADE_IN_S = 0.5f;  // with the screen
 
   // ---------- settings ----------
   float brightness = 0.4f;        // 0 to 1, as the eye sees it. 0 = always off
@@ -42,6 +44,12 @@ class Leds {
   float min_rate = 0.2f;          // blinks per second with very little power
   uint32_t water_end_ms = 35000;  // the water has stopped this long after the last liter
   bool enabled = true;            // the switch
+  // The LEDs turn off this long after the screen does, whatever the water heater is doing,
+  // and come back when the screen turns on. Negative = never: they do not follow the screen.
+  void set_off_delay(int64_t ms) {
+    follow_screen_ = ms >= 0;
+    off_delay_ms_ = follow_screen_ ? (uint32_t) std::min<int64_t>(ms, 0xFFFFFFFFu) : 0;
+  }
 
   // ---------- inputs ----------
   // Total of the hot water meter, in liters. The first value only sets the reference, and so
@@ -70,6 +78,18 @@ class Leds {
     }
     if (water_ && now - water_last_ >= water_end_ms) water_ = false;
     if (flash_ != Flash::NONE && now - flash_since_ >= FLASH_MS) flash_ = Flash::NONE;
+    // At start-up the screen is on, so the count starts when it first turns off. Once the
+    // time is up it stays up until the screen is back, however long that takes: the clock
+    // goes back to 0 every 49 days.
+    if (d.awake()) {
+      screen_off_ = timed_out_ = false;
+    } else if (!screen_off_) {
+      screen_off_ = true;
+      screen_off_since_ = now;
+    }
+    if (screen_off_ && now - screen_off_since_ >= off_delay_ms_) timed_out_ = true;
+    bool lit = !(follow_screen_ && timed_out_);
+    visible_ = lit ? std::min(1.0f, visible_ + dt / FADE_IN_S) : std::max(0.0f, visible_ - dt / FADE_OUT_S);
 
     State before = state_;
     state_ = state_of_(d);
@@ -104,6 +124,7 @@ class Leds {
   float rate() const { return rate_; }    // blinks per second, 0 = steady
   float level() const { return shown_; }  // 0 to 1, before the configured brightness
   Rgb color() const { return color_; }
+  float visible() const { return visible_; }  // 1 = lit, 0 = turned off with the screen
 
   // What LED i has to be sent, 0 to 255 per channel, already corrected for the eye: the light
   // must have no gamma of its own. At a low brightness there are few steps between off and
@@ -112,8 +133,9 @@ class Leds {
     r = g = b = 0;
     if (!enabled || brightness <= 0.0f) return;
     Rgb c = color_;
-    float l = shown_ * brightness;
-    if (flash_ != Flash::NONE) {
+    float l = shown_ * brightness * visible_;
+    // A flash answers a gesture, and gestures only count with the screen on
+    if (flash_ != Flash::NONE && !(follow_screen_ && timed_out_)) {
       c = flash_ == Flash::ERROR ? rgb(0xFF1A1A) : flash_ == Flash::LIMIT ? rgb(0xFFB021) : rgb(0xFFFFFF);
       l = std::min(1.0f, brightness * 2.0f + 0.2f);
     }
@@ -179,10 +201,11 @@ class Leds {
 
   State state_ = State::OFF;
   Rgb color_;
-  float phase_ = 0, rate_ = 0, shown_ = 0, offset_ = 0;
+  float phase_ = 0, rate_ = 0, shown_ = 0, offset_ = 0, visible_ = 1;
   float meter_ = NA;
   bool water_ = false, started_ = false;
-  uint32_t now_ = 0, water_last_ = 0, flash_since_ = 0;
+  bool follow_screen_ = false, screen_off_ = false, timed_out_ = false;
+  uint32_t now_ = 0, water_last_ = 0, flash_since_ = 0, off_delay_ms_ = 0, screen_off_since_ = 0;
   Flash flash_ = Flash::NONE;
 };
 

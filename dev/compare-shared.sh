@@ -22,6 +22,7 @@ pairs="
 dial/twd_core.h:knob/twd_core.h
 dial/twd_render.h:knob/twd_render.h
 dial/twd_esphome.h:knob/twd_esphome.h
+dial/twd_plan.h:knob/twd_plan.h
 packages/tankwise.yaml:packages/tankwise.yaml
 packages/appointment.yaml:packages/appointment.yaml
 packages/water_meter.yaml:packages/water_meter.yaml

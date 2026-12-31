@@ -15,6 +15,8 @@ concurrency:
 
 env:
   ESPHOME_VERSION: "2026.12.2"
+  # The version this ESPHome builds with (esphome/components/json/__init__.py)
+  ARDUINOJSON_VERSION: "7.4.3"
 
 jobs:
   tests:
@@ -29,7 +31,11 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o test_core tests/test_core.cpp
           ./test_core
-      - name: Languages and texts that fit (Python)
+      - name: ArduinoJson, to read the plan as the firmware does
+        run: |
+          mkdir -p tests/.deps
+          curl -fsSL -o tests/.deps/ArduinoJson.h "https://github.com/bblanchon/ArduinoJson/releases/download/v${ARDUINOJSON_VERSION}/ArduinoJson-v${ARDUINOJSON_VERSION}.h"
+      - name: Languages, texts that fit, configuration, plan and printed parts (Python)
         run: |
           pip install -r tests/requirements.txt
           pytest -q tests
@@ -42,6 +48,12 @@ jobs:
       matrix:
         language: [en, es]
         probes: ["false", "true"]
+        # The options of 0.3.0, as left by default and changed
+        include:
+          - {language: en, probes: "false", rotation: "0", led_off_delay: never}
+          - {language: es, probes: "false", rotation: "0", led_off_delay: never}
+          - {language: en, probes: "true", rotation: "180", led_off_delay: 3min}
+          - {language: es, probes: "true", rotation: "180", led_off_delay: 3min}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,7 +83,16 @@ jobs:
           -s probe_tank ${{ matrix.probes }}
           -s probe_outlet ${{ matrix.probes }}
           -s probe_inlet ${{ matrix.probes }}
+          -s display_rotation ${{ matrix.rotation }}
+          -s led_off_delay ${{ matrix.led_off_delay }}
           config tankwise-dial.yaml > /dev/null
+      - name: Validate every rotation and a few delays of the LEDs
+        run: |
+          for rotation in 0 90 180 270; do
+            for delay in never 0s 30s 3min 1h; do
+              esphome -s language ${{ matrix.language }} -s display_rotation "$rotation" -s led_off_delay "$delay" config tankwise-dial.yaml > /dev/null
+            done
+          done
       - name: Compile
         run: >
           esphome
@@ -79,6 +100,8 @@ jobs:
           -s probe_tank ${{ matrix.probes }}
           -s probe_outlet ${{ matrix.probes }}
           -s probe_inlet ${{ matrix.probes }}
+          -s display_rotation ${{ matrix.rotation }}
+          -s led_off_delay ${{ matrix.led_off_delay }}
           compile tankwise-dial.yaml
 
   preview:

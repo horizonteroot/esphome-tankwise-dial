@@ -17,10 +17,14 @@ spi:
     clk_pin: GPIO10
     mosi_pin: GPIO11
 
+# The touch controller takes its 3.3 V from the supply the display turns on (GPIO1, set up
+# at priority 600). A bus set up before that (the default is 1000) scans and talks to a chip
+# without power, so the bus and the touch screen are both set up after the display.
 i2c:
   - id: touch_i2c
     sda: GPIO6
     scl: GPIO7
+    setup_priority: 500
 
 output:
   - platform: ledc
@@ -91,6 +95,9 @@ touchscreen:
     i2c_id: touch_i2c
     interrupt_pin: GPIO5
     reset_pin: GPIO13
+    setup_priority: 450
+    # A controller that does not answer the first question is not given up as failed
+    skip_probe: true
     transform:
       swap_xy: ${touch_swap_xy}
       mirror_x: ${touch_mirror_x}

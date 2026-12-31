@@ -244,6 +244,11 @@ script:
   # (h: start, end, kWh, cost, rescue), appointment blocks (b: name, start, liters, expected
   # temperature, at risk), hours with solar surplus (s: hour, kWh) and what will be missing
   # (r: liters, when). Times are Unix timestamps.
+  #
+  # Home Assistant turns what the template writes into an object and sends it back as
+  # {"response": <that object>}: twd_plan.h reads it from there. The template must not end in
+  # "| tojson": a value that is not known would be written as "null", which Home Assistant
+  # cannot turn into an object, and the whole plan would arrive as a text.
   - id: fetch_plan
     mode: single
     then:
@@ -272,27 +277,11 @@ script:
                   {%- for x in (state_attr(p, 'risks') or [])[:1] -%}
                   {%- set ns.r = [x.missing_liters if x.missing_liters is number else -1, as_timestamp(x.start) | int] -%}
                   {%- endfor -%}
-                  {{ {'n': as_timestamp(states('sensor.${tw}_next_heating'), 0) | int, 'h': ns.h, 'b': ns.b, 's': ns.s, 'r': ns.r} | tojson }}
+                  {{ {'n': as_timestamp(states('sensor.${tw}_next_heating'), 0) | int, 'h': ns.h, 'b': ns.b, 's': ns.s, 'r': ns.r} }}
                 on_success:
                   - lambda: |-
-                      twd::Plan &p = twd::dial().plan;
-                      p.clear();
-                      p.next_heating = response["n"].as<long long>();
-                      for (JsonArrayConst h : response["h"].as<JsonArrayConst>())
-                        p.heatings.push_back({h[0].as<long long>(), h[1].as<long long>(), h[2].as<float>(),
-                                              h[3].as<float>(), h[4].as<int>() != 0});
-                      for (JsonArrayConst b : response["b"].as<JsonArrayConst>())
-                        p.blocks.push_back({b[0].as<std::string>(), b[1].as<long long>(), b[2].as<float>(),
-                                            b[3].as<float>(), b[4].as<int>() != 0});
-                      for (JsonArrayConst s : response["s"].as<JsonArrayConst>())
-                        p.surplus.push_back({s[0].as<long long>(), s[1].as<float>()});
-                      JsonArrayConst r = response["r"].as<JsonArrayConst>();
-                      if (r.size() == 2) {
-                        p.risk = true;
-                        p.risk_liters = r[0].as<float>() < 0 ? NAN : r[0].as<float>();
-                        p.risk_start = r[1].as<long long>();
-                      }
-                      p.valid = true;
+                      if (!twd::read_plan(twd::dial().plan, response))
+                        ESP_LOGW("tankwise", "Plan not received: unexpected answer");
                 on_error:
                   - lambda: |-
                       ESP_LOGW("tankwise", "Plan not received: %s", error.c_str());

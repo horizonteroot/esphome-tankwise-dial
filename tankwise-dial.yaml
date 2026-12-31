@@ -1,5 +1,5 @@
 # =====================================================================
-#  TankWise Dial 0.2.0: a round display with a rotary ring for a water heater managed by
+#  TankWise Dial 0.3.0: a round display with a rotary ring for a water heater managed by
 #  TankWise (https://github.com/horizonteroot/ha-tankwise), for ESPHome.
 #
 #  Hardware: Elecrow CrowPanel 1.28" Rotary Display (ESP32-S3, 240x240 round touch screen,
@@ -10,12 +10,13 @@
 #  liters of an appointment. All the logic is here and in TankWise: no automations or helpers
 #  are needed in Home Assistant.
 #
-#  NOT TESTED ON THE REAL DEVICE YET. It compiles and the screens were checked in a desktop
-#  preview, nothing else. See docs/hardware-checklist.md.
+#  It runs on the real device, but not all of it has been checked there: the README says
+#  what has and what has not, and docs/hardware-checklist.md is the list to go through.
 #
 #  WARNING: the dial only sends orders to TankWise. It does NOT replace the thermostat, the
 #  thermal cut-out or the safety valve of the water heater. A water heater works at mains
 #  voltage (230 V): do not open it and do not touch its thermostat or its protections.
+#  The only exception is the optional printed mount: read hardware/README.md first.
 #
 #  To get started, you only need to edit the "substitutions" block and your secrets.yaml.
 # =====================================================================
@@ -54,10 +55,17 @@ substitutions:
   brightness_night: "10"          # backlight at night, in %
   night_start: "22:00"            # night hours (the same start and end = no night)
   night_end: "07:00"
+  # Turns the picture: 0, 90, 180 or 270. A touch anywhere is a press, so the touch needs no
+  # turning. The printed mount of hardware/ needs "180".
+  display_rotation: "0"
   led_brightness: "40"            # the 5 LEDs, in %. 0 = always off
   led_cold_temperature: "38"      # tank at this many °C or less = blue; at the cut-off = orange-red
   led_water_end_delay: 35s        # the blue blink ends this long after the last liter: more than
                                   # two updates of the hot water meter
+  # never = the LEDs stay lit while the screen is off. A duration (0s, 30s, 3min, 1h) = they
+  # turn off this long after the screen does, also while heating or with water running, and
+  # come back with the screen.
+  led_off_delay: never
   # Visual feedback instead of sound: a short flash of the LEDs when you press and
   # when TankWise confirms an order, and a visible stop at the ends of the ring.
   feedback: "true"
@@ -102,11 +110,12 @@ esphome:
   min_version: 2026.12.0
   project:
     name: horizonteroot.esphome-tankwise-dial
-    version: "0.2.0"
+    version: "0.3.0"
   includes:
     - dial/twd_core.h
     - dial/twd_render.h
     - dial/twd_esphome.h
+    - dial/twd_plan.h
     - dial/twd_leds.h
 
 packages:

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.0
+
+The first version that runs on the real device. Checked on the board, with ESPHome 2026.12.3 and TankWise 0.33.2: start-up with the logo, the picture and its colours, the picture turned 180°, the ring, the push button, the touch screen, the LEDs, the connection with Home Assistant, the plan, changing the liters of the appointment, heating from the ring, updates over WiFi and the tank probe (type T thermocouple with a MAX31856). **Not checked yet:** cancelling a heating and changing the mode from the screen, the Night screen, the frame rate, reconnections, the two DS18B20 probes and running for weeks.
+
+### Added
+
+- `display_rotation` (`0`): turns the picture `0`, `90`, `180` or `270` degrees. A touch anywhere is a press, so the touch needs no turning.
+- `led_off_delay` (`never`): with a duration (`0s`, `30s`, `3min`, `1h`) the LEDs turn off that long after the screen does, also while heating or with hot water running, and come back when the screen turns on. They fade out in about 2 seconds and come back in half a second. The **LED lights** switch still has the last word, and a restart counts as the screen just turned on. With `never` nothing changes.
+- [hardware/](hardware/README.md): a printed mount that puts the display in the place of the thermostat knob of one model of water heater (Edesa TRE 100), and a drilling template for the cable. It needs a hole in the front panel of the water heater: read its warnings first.
+- `dial/twd_plan.h`, shared with esphome-tankwise-knob: reads the plan from the answer of Home Assistant.
+- Tests: the plan from the response template to what the firmware reads, with the real ArduinoJson (the wrapped answer read whole, an answer without `response` keeps the plan there was, a null is never a zero); `led_off_delay` (nothing changes with `never`, lit at 2:59 and dark shortly after 3:00, back with the screen, the switch both ways, `0s`, the 32-bit clock going round); no night with `night_start` equal to `night_end`; every template switch states its `restore_mode`; the printed parts are there, open and carry no text in another language.
+
+### Changed
+
+- The README, the header of `tankwise-dial.yaml`, [docs/wiring.md](docs/wiring.md) and [docs/hardware-checklist.md](docs/hardware-checklist.md) say what has been checked on the board and what has not.
+- The LEDs no longer stay lit with the screen off in every case: that is the default, and `led_off_delay` changes it.
+- The README says that the board is connected with the USB cable that comes in the box (there is no USB-C socket in sight), that TankWise 0.33.2 is the version tested, and that the "do not open it" warnings have one exception, the optional printed mount.
+- [docs/wiring.md](docs/wiring.md): a flat cable with its contacts on opposite sides reverses the numbering on the breakout (pin n comes out on 13 - n), and the warning to measure 5 V and GND before connecting anything is stronger.
+- [docs/shared-code.md](docs/shared-code.md) no longer links to esphome-tankwise-knob, which is not published yet.
+- The workflow also compiles with `display_rotation: "180"` and `led_off_delay: 3min`.
+
+### Fixed
+
+- **The touch screen did not start** (`touchscreen is marked FAILED: Failed to read chip ID` in the log). The display turns on the supply of the touch controller, and the I2C bus was set up before the display. Now the bus (`setup_priority: 500`) and the touch screen (`setup_priority: 450`) are set up after it, and a controller that does not answer the first time is not given up as failed (`skip_probe: true`). The three settings were added together; which of them is the one that matters was not worked out.
+- **The screen stayed black at start-up until a press.** The **Display** switch did not state a `restore_mode`, so ESPHome used `ALWAYS_OFF` and ran its turn-off action during start-up, which put the screen to sleep before the logo. It is now `restore_mode: DISABLED`.
+- **The plan was always empty**: the Plan screen showed `--` and Rest never showed the next heating, with nothing in the log. Home Assistant sends the answer of the response template as `{"response": ...}` and the firmware read it one level too high, got zeros and empty lists, and took that for a valid plan. Now it reads inside `response`; an answer that is not what it expects writes `Plan not received: unexpected answer` in the log and leaves the plan there was.
+- The response template no longer ends in `| tojson`: with it, a value TankWise had not worked out was written as `null`, Home Assistant could not turn the text into an object, and the whole plan arrived as a text.
+- A cost or an expected temperature that is not known shows as `--`, not as `0`.
+
+### When updating
+
+- Copy the whole folder again: there is a new file, `dial/twd_plan.h`, and `tankwise-dial.yaml` includes it. If you keep your own copy of `tankwise-dial.yaml`, add the two new substitutions (`display_rotation: "0"` and `led_off_delay: never`) and the line `- dial/twd_plan.h` under `includes`.
+- Nothing has to be changed in Home Assistant. *Allow the device to perform Home Assistant actions* is still needed for the plan.
+- The defaults leave everything as it was. With the printed mount, set `display_rotation: "180"`.
+- After the update over WiFi, leave the dial powered for more than a minute (two is better) before unplugging it. ESPHome otherwise takes the update as failed and goes back to the previous version by itself.
+
 ## 0.2.0
 
 Still **not tested on the real device**.

@@ -2,13 +2,14 @@
 
 The dial works without any probe: it then shows the temperatures TankWise has. Wire probes only if you want the dial to measure them itself and publish them to Home Assistant.
 
-> **Not tested on the real device yet.** The pins below come from the documentation of the board. Check them against the schematic of your unit before connecting anything.
+> **Checked on the real device:** the tank probe, a type T thermocouple with a MAX31856, wired as below. **Not checked yet:** the two DS18B20 probes. The pins come from the documentation of the board: check them against the schematic of your unit before connecting anything.
 
 ## ⚠️ Before you start
 
 - A water heater works at **230 V**. **Do not open it** and do not touch its thermostat, its thermal cut-out or its safety valve. The probes go in the thermowell (the dry pocket made for a sensor) and on the outside of the pipes: nothing here needs the electrical cover to be removed. If your heater has no accessible thermowell, leave the tank probe out.
 - The pipes can be hot enough to burn.
-- **Measure before you connect.** With the display powered and the probes *not* connected, check with a multimeter which pins of your breakout are 5 V and which are GND. A flat cable inserted the other way round, or a breakout numbered from the opposite end, swaps 5 V and GND and destroys the probes and possibly the display. Do not trust the numbers printed on a breakout until you have measured.
+- **Measure before you connect. Do not skip this.** With the display powered and the probes *not* connected, find with a multimeter which pins of your breakout are 5 V and which are GND, and write it down. Connect nothing until the 5 V and the GND you measured are where the tables below say. A mistake here puts 5 V the wrong way round into the probes, or into a pin of the ESP32-S3 that only stands 3.3 V, and destroys the probes and possibly the display.
+- **The numbers printed on the breakout may be reversed.** A flat cable with its contacts on opposite sides at each end reverses the numbering: pin n of the display comes out on pin 13 - n of the breakout (1 on 12, 2 on 11, and so on). A cable inserted the other way round, or a breakout numbered from the opposite end, does the same. 5 V (pins 1, 2) and GND (pins 11, 12) are at opposite ends, so a reversed numbering swaps them exactly. Trust what you measured, not what is printed.
 - Connect and disconnect with the display unpowered.
 
 ## The 12-pin FPC connector

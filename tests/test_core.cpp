@@ -1246,6 +1246,220 @@ static void test_led_changes() {
   CHECK(jump > 0.04f);  // and it did blink
 }
 
+// led_off_delay: the LEDs turn off some time after the screen, and come back with it.
+static void test_led_off_delay() {
+  auto heat = [](Lamp &l) {
+    l.d.r.heating = 1;
+    l.d.r.origin = Origin::GRID;
+    l.d.r.actuator = Actuator::ON;
+  };
+  // Lit at some moment of a stretch: a blink goes through zero, so one look is not enough
+  auto lit = [](Lamp &l, uint32_t ms) {
+    bool any = false;
+    for (uint32_t end = l.now + ms; l.now < end;) {
+      l.run(50);
+      any = any || !l.dark();
+    }
+    return any;
+  };
+
+  // never (the default): the screen can be off for a day and nothing changes
+  {
+    Lamp l, same;
+    l.d.cfg.screen_timeout_ms = same.d.cfg.screen_timeout_ms = 60000;
+    same.d.cfg.screen_timeout_ms = 0;  // this one never turns its screen off
+    l.d.set_display(true, l.now);
+    for (int i = 0; i < 1728; i++) {
+      l.run(50000);
+      same.run(50000);
+      uint8_t a[3], b[3];
+      for (int p = 0; p < Leds::COUNT; p++) {
+        l.leds.pixel(p, a[0], a[1], a[2]);
+        same.leds.pixel(p, b[0], b[1], b[2]);
+        CHECK(a[0] == b[0] && a[1] == b[1] && a[2] == b[2]);
+      }
+    }
+    CHECK(!l.d.awake() && same.d.awake());
+    CHECK(!l.dark());
+    CHECK_EQ(l.leds.visible(), 1.0f);
+  }
+
+  // 3 min: lit at 2:59 after the screen went off, dark shortly after 3:00
+  {
+    Lamp l;
+    l.leds.set_off_delay(180000);
+    l.d.cfg.screen_timeout_ms = 60000;
+    l.d.set_display(true, l.now);
+    l.run(59000);
+    CHECK(l.d.awake());
+    l.run(1100);
+    CHECK(!l.d.awake());
+    l.run(178900);  // 2:59 after the screen went off
+    CHECK(!l.dark());
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    l.run(1100);  // 3:00: the fade has started and takes about 2 s
+    CHECK(l.leds.visible() < 1.0f && l.leds.visible() > 0.0f);
+    CHECK(!l.dark());
+    float before = l.leds.visible(), step = 0;
+    for (int i = 0; i < 40; i++) {
+      l.run(50);
+      step = std::max(step, before - l.leds.visible());
+      before = l.leds.visible();
+    }
+    CHECK(step < 0.03f);  // a fade, not a jump
+    l.run(500);
+    CHECK(l.dark());
+    CHECK_EQ(l.leds.visible(), 0.0f);
+    // Also while heating and with water running: they stay off, and the state is still followed
+    heat(l);
+    CHECK(!lit(l, 5000));
+    CHECK(l.leds.state() == Leds::State::GRID);
+    l.leds.set_meter(1000, l.now);
+    l.leds.set_meter(1001, l.now);
+    CHECK(!lit(l, 3000));
+    CHECK(l.leds.state() == Leds::State::WATER);
+    l.leds.flash(Flash::PRESS, l.now);
+    CHECK(l.dark());
+    // They come back with the screen, in about half a second
+    l.d.set_display(true, l.now);
+    l.run(250);
+    CHECK(l.leds.visible() > 0.0f && l.leds.visible() < 1.0f);
+    l.run(400);
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    CHECK(lit(l, 2000));
+    // A gesture brings them back too
+    l.d.set_display(false, l.now);
+    l.run(183000);
+    CHECK(l.dark());
+    l.d.on_press(l.now);
+    CHECK(lit(l, 2000));
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    // The screen back on before the time is up starts the count again
+    l.d.set_display(false, l.now);
+    l.run(170000);
+    l.d.set_display(true, l.now);
+    l.run(1000);
+    l.d.set_display(false, l.now);
+    l.run(170000);
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    l.run(13000);
+    CHECK(l.dark());
+  }
+
+  // The switch wins both ways
+  {
+    Lamp l;
+    l.leds.set_off_delay(180000);
+    l.leds.enabled = false;
+    CHECK(l.dark());  // off with the screen on
+    l.d.set_display(false, l.now);
+    l.run(60000);
+    CHECK(l.dark());  // off before the time is up
+    l.leds.enabled = true;
+    CHECK(!l.dark());  // on: lit until the time is up
+    l.run(123000);
+    CHECK(l.dark());
+    l.leds.enabled = false;
+    l.leds.enabled = true;
+    CHECK(l.dark());  // turning the switch on does not bring them back: the screen does
+    l.d.set_display(true, l.now);
+    l.leds.enabled = false;
+    l.run(2000);
+    CHECK(l.dark());  // and with the switch off the screen does not either
+    l.leds.enabled = true;
+    CHECK(!l.dark());
+  }
+
+  // 0s: they go with the screen, with nothing in between but the fade
+  {
+    Lamp l;
+    l.leds.set_off_delay(0);
+    l.d.cfg.screen_timeout_ms = 0;
+    l.run(600000);  // at start-up the screen counts as just turned on: nothing to wait for
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    CHECK(!l.dark());
+    l.d.cfg.screen_timeout_ms = 60000;
+    l.d.set_display(true, l.now);
+    l.run(59900);
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    l.run(2700);
+    CHECK(l.dark());
+  }
+
+  // screen_timeout 0s: the screen never turns off by itself, and neither do the LEDs
+  {
+    Lamp l;
+    l.leds.set_off_delay(0);
+    l.d.cfg.screen_timeout_ms = 0;
+    l.d.set_display(true, l.now);
+    l.run(86400000);
+    CHECK(l.d.awake());
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    CHECK(!l.dark());
+  }
+
+  // The 32-bit clock goes round while they wait, and while they are off
+  {
+    Lamp l;
+    // Lamp::run() stops at the end of the clock: this one goes through it
+    auto pass = [&l](uint32_t ms) {
+      for (uint32_t i = 0; i < ms / 50; i++) {
+        l.now += 50;
+        l.d.tick(l.now);
+        l.leds.tick(l.d, l.now);
+      }
+    };
+    l.leds.set_off_delay(180000);
+    l.now = 0xFFFFFFFFu - 100000;  // the screen goes off 100 s before the clock goes round
+    l.d.tick(l.now);
+    l.leds.tick(l.d, l.now);
+    l.d.set_display(false, l.now);
+    pass(179000);
+    CHECK(l.now < 100000u);  // the clock went round
+    CHECK_EQ(l.leds.visible(), 1.0f);
+    CHECK(!l.dark());
+    pass(3600);
+    CHECK(l.dark());
+    // 49.7 days later the clock passes the moment the screen went off: still off
+    l.now = 0xFFFFFFFFu - 100000 - 5000;
+    for (int i = 0; i < 400; i++) {
+      l.now += 50;
+      l.d.tick(l.now);
+      l.leds.tick(l.d, l.now);
+      CHECK(l.dark());
+    }
+    l.d.set_display(true, l.now);
+    l.run(1000);
+    CHECK(!l.dark());
+  }
+}
+
+// night_start equal to night_end = no night, at any hour and whatever the hour is.
+static void test_no_night() {
+  for (int same : {0, 7 * 60, 22 * 60, 23 * 60 + 59}) {
+    uint32_t now;
+    Dial d = ready(now);
+    d.cfg.screen_timeout_ms = 0;
+    d.cfg.night_start_min = d.cfg.night_end_min = same;
+    for (int quarter = 0; quarter < 96; quarter++) {
+      d.set_time(true, sim::at(quarter / 4.0f), sim::UTC_OFFSET);
+      d.tick(now);
+      CHECK(!d.is_night());
+      CHECK(d.view() != View::NIGHT);
+      CHECK(d.frame().backlight == Backlight::DAY);
+    }
+  }
+  // The same dial with different hours does have a night
+  uint32_t now;
+  Dial d = ready(now);
+  d.cfg.screen_timeout_ms = 0;
+  d.cfg.night_start_min = 22 * 60;
+  d.cfg.night_end_min = 7 * 60;
+  d.set_time(true, sim::at(23), sim::UTC_OFFSET);
+  d.tick(now);
+  CHECK_EQ(d.view(), View::NIGHT);
+}
+
 int main() {
   test_calculations();
   test_boot();
@@ -1270,6 +1484,8 @@ int main() {
   test_led_water();
   test_led_switch_and_screen();
   test_led_changes();
+  test_led_off_delay();
+  test_no_night();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

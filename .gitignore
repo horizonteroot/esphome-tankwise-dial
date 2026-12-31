@@ -10,3 +10,10 @@ __pycache__/
 # Single screens written by dev/screenshots.py: only the sheet is used by the README
 docs/images/*
 !docs/images/screens.png
+# The printed parts of hardware/
+!docs/images/mount-front.jpg
+!docs/images/mount-back.jpg
+!docs/images/template-front.jpg
+!docs/images/template-back.jpg
+# ArduinoJson, downloaded for tests/test_plan.py
+tests/.deps/

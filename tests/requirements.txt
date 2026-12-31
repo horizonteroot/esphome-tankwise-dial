@@ -1,3 +1,4 @@
 pytest
 PyYAML
+Jinja2
 Pillow

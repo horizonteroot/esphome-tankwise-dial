@@ -1,6 +1,6 @@
 # Code shared with esphome-tankwise-knob
 
-The dial and [esphome-tankwise-knob](https://github.com/horizonteroot/esphome-tankwise-knob) are the same controller on two boards. Everything that does not depend on the board (what TankWise says, the calculations, the screens as states, the orders and when they are sent, the picture) lives in files that are **the same file, byte for byte, in both repositories**. A change in one of them belongs in both, in the same session, with the tests of both.
+The dial and esphome-tankwise-knob (the same controller on a Waveshare ESP32-S3-Knob-Touch-LCD-1.8; its repository is not published yet) are the same controller on two boards. Everything that does not depend on the board (what TankWise says, the calculations, the screens as states, the orders and when they are sent, the picture) lives in files that are **the same file, byte for byte, in both repositories**. A change in one of them belongs in both, in the same session, with the tests of both.
 
 `dev/compare-shared.sh` compares them with a copy of the knob next to this folder (`../esphome-tankwise-knob`) and lists the ones that differ. It is a local tool: the workflow cannot run it, because it only has this repository. Run it before every push that touches one of these files.
 
@@ -11,6 +11,7 @@ The dial and [esphome-tankwise-knob](https://github.com/horizonteroot/esphome-ta
 | `dial/twd_core.h` | `knob/twd_core.h` | Behaviour: data from TankWise, calculations, the 14 screens as states, orders, time-outs. Plain C++ |
 | `dial/twd_render.h` | `knob/twd_render.h` | The picture: water, rings, logo. Plain C++, any screen size |
 | `dial/twd_esphome.h` | `knob/twd_esphome.h` | Glue between the two above and LVGL |
+| `dial/twd_plan.h` | `knob/twd_plan.h` | Reads the plan from the answer of Home Assistant. The only file that needs ArduinoJson |
 | `packages/tankwise.yaml` | same path | Entities and actions of TankWise |
 | `packages/appointment.yaml` | same path | The appointment of the Appointment screen |
 | `packages/water_meter.yaml` | same path | The hot water meter of the Shower screen |
@@ -18,7 +19,7 @@ The dial and [esphome-tankwise-knob](https://github.com/horizonteroot/esphome-ta
 | `fonts/*` | same path | Barlow Semi Condensed and its licence |
 | `LICENSE` | same path | MIT |
 
-Since version 0.1.1 of both, the twelve files are identical.
+Since version 0.1.1 of both, the files are identical: thirteen of them since `twd_plan.h` was added (0.3.0 here, 0.1.3 in the knob).
 
 ## One file, two boards
 
@@ -52,10 +53,11 @@ Texts are LVGL labels, declared in `packages/ui.yaml`, and did not change.
 | Here | Why |
 |---|---|
 | `packages/hardware.yaml`, `packages/device.yaml` | The board: screen, ring, push button, LEDs |
-| `dial/twd_leds.h`, `packages/water_meter_leds.yaml` | What the 5 LEDs say. The knob has none. `Frame::led` of the shared core is not used here any more |
+| `dial/twd_leds.h`, `packages/water_meter_leds.yaml` | What the 5 LEDs say, and when they turn off with the screen. The knob has none. `Frame::led` of the shared core is not used here any more |
 | `packages/probes.yaml`, `packages/probes/` | The local probes. The knob has an optional Home Assistant entity instead |
 | `packages/ui.yaml` | The widgets at the size of the design, the LEDs and their switch. The knob's are 1.5 times bigger and drive a vibration motor |
 | `lang/*.yaml` | "Press" instead of "Tap"; the knob has a few texts more |
 | `dev/twd_sim.h`, `tests/` | Each repository tests the options it runs with |
+| `hardware/` | The printed mount is for this display |
 
 The knob's touch screen, vibration and ring component have no counterpart here.
