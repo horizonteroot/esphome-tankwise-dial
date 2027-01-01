@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.1
+
+For TankWise 0.34.0, which changed its domain from `tankwise` to `tankwise_heater`. **Not loaded on the board yet**: it compiles and passes the tests, but heating and cancelling from the ring and the Plan screen have not been seen working against TankWise 0.34.0. What was checked on the board was checked with 0.3.0 and TankWise 0.33.2.
+
+### Changed
+
+- The dial calls `tankwise_heater.boost`, `tankwise_heater.cancel_boost` and `tankwise_heater.get_plan`. With the old names and TankWise 0.34.0 every order from the ring ended in *Not applied* and the Plan screen showed `--`.
+- **TankWise 0.34.0 or later is needed.** With an earlier TankWise stay on [0.3.0](https://github.com/horizonteroot/esphome-tankwise-dial/releases/tag/v0.3.0).
+- Nothing else changes: the entities of TankWise keep their names (`sensor.tankwise_*`), so `tankwise_prefix` and what the dial reads are the same, and so are the device name, the texts, the hardware and the printed parts.
+- Tests: no action of the old domain is left in the firmware, the README, the docs or the code.
+
+### When updating
+
+1. Update TankWise to 0.34.0 first, following [its guide for the domain change](https://github.com/horizonteroot/ha-tankwise/blob/main/docs/domain-change.md). Until step 2 is done the dial shows everything, but it cannot heat, cancel or show the plan.
+2. Then copy `packages/tankwise.yaml`, `dial/twd_plan.h` and `tankwise-dial.yaml` again (or the whole folder) and install the firmware on the dial.
+3. No substitution changes. A `tankwise_entry_id` set for the old TankWise still reaches the recovered water heater.
+4. *Allow the device to perform Home Assistant actions* is still needed.
+5. After the update over WiFi, leave the dial powered for more than a minute (two is better) before unplugging it.
+
 ## 0.3.0
 
 The first version that runs on the real device. Checked on the board, with ESPHome 2026.12.3 and TankWise 0.33.2: start-up with the logo, the picture and its colours, the picture turned 180°, the ring, the push button, the touch screen, the LEDs, the connection with Home Assistant, the plan, changing the liters of the appointment, heating from the ring, updates over WiFi and the tank probe (type T thermocouple with a MAX31856). **Not checked yet:** cancelling a heating and changing the mode from the screen, the Night screen, the frame rate, reconnections, the two DS18B20 probes and running for weeks.

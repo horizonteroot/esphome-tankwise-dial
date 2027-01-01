@@ -14,6 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 MAIN = ROOT / "tankwise-dial.yaml"
 PACKAGES = sorted((ROOT / "packages").rglob("*.yaml"))
+CODE = "dial"
 
 
 class _Loader(yaml.SafeLoader):
@@ -84,3 +85,20 @@ def test_versions_agree():
     version = load(MAIN)["esphome"]["project"]["version"]
     assert f"TankWise Dial {version}:" in main.splitlines()[1]
     assert (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1].startswith(version)
+
+
+def test_no_action_of_the_old_domain_is_left():
+    """TankWise 0.34.0 renamed its domain: tankwise.boost is now tankwise_heater.boost. The
+    entities kept their names, so only the actions are looked at, in every file of the firmware."""
+    actions = []
+    for path in [MAIN, *PACKAGES]:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("action:"):
+                actions.append((path.name, line.split(":", 1)[1].strip()))
+    tankwise = sorted(action for _, action in actions if "tankwise" in action)
+    assert tankwise == ["tankwise_heater.boost", "tankwise_heater.cancel_boost", "tankwise_heater.get_plan"]
+    assert not [found for found in actions if found[1].startswith("tankwise.")]
+    for path in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / CODE).glob("*.h"))]:
+        text = path.read_text(encoding="utf-8")
+        for name in ("boost", "cancel_boost", "get_plan"):
+            assert f"tankwise.{name}" not in text, path.name

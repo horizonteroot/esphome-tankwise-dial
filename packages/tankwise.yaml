@@ -3,6 +3,9 @@
 # Values are imported one by one; the plan is too big for that, so it is asked for with an
 # action whose response template returns only what the dial draws.
 # Home Assistant must allow the device to perform actions (see the README).
+#
+# The actions are those of TankWise 0.34.0 or later, whose domain is tankwise_heater. The
+# entities kept their names, so the prefix below is not the domain.
 
 substitutions:
   tw: ${tankwise_prefix}
@@ -192,7 +195,7 @@ script:
       temperature: float
     then:
       - homeassistant.action:
-          action: tankwise.boost
+          action: tankwise_heater.boost
           data:
             config_entry_id: "${tankwise_entry_id}"
             temperature: !lambda return temperature;
@@ -204,7 +207,7 @@ script:
   - id: ha_cancel_boost
     then:
       - homeassistant.action:
-          action: tankwise.cancel_boost
+          action: tankwise_heater.cancel_boost
           data:
             config_entry_id: "${tankwise_entry_id}"
           on_error:
@@ -258,7 +261,7 @@ script:
               state_subscription_only: true
           then:
             - homeassistant.action:
-                action: tankwise.get_plan
+                action: tankwise_heater.get_plan
                 data:
                   config_entry_id: "${tankwise_entry_id}"
                 capture_response: true

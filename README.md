@@ -12,7 +12,9 @@ It shows the hot water that is left as showers, what TankWise is doing and what 
 
 ## Status: running on the real device, not all of it checked
 
-The firmware runs on a CrowPanel 1.28" with ESPHome 2026.12.3, Home Assistant and TankWise 0.33.2.
+Version 0.3.0 of the firmware runs on a CrowPanel 1.28" with ESPHome 2026.12.3, Home Assistant and TankWise 0.33.2. Everything below was checked with that version.
+
+**Version 0.3.1 has not been loaded on the board yet.** It differs from 0.3.0 in one thing: it calls the actions of TankWise 0.34.0, which changed its domain to `tankwise_heater` (`tankwise_heater.boost`, `tankwise_heater.cancel_boost` and `tankwise_heater.get_plan`). It compiles and passes the tests; heating and cancelling from the ring and the Plan screen have not been seen working against TankWise 0.34.0.
 
 **Checked on the board:**
 
@@ -73,7 +75,7 @@ Every order is checked: if TankWise does not confirm it within 5 seconds, the di
 ## Requirements
 
 - **ESPHome 2026.12.0 or newer** (checked on the board with 2026.12.3).
-- **Home Assistant** with the [TankWise](https://github.com/horizonteroot/ha-tankwise) integration set up and working. Tested with TankWise 0.33.2.
+- **Home Assistant** with the [TankWise](https://github.com/horizonteroot/ha-tankwise) integration set up and working, **version 0.34.0 or later**. With an earlier TankWise use [version 0.3.0](https://github.com/horizonteroot/esphome-tankwise-dial/releases/tag/v0.3.0) of the dial: each one calls actions the other TankWise does not have.
 - A 2.4 GHz WiFi network.
 
 No automations, scripts or helpers are needed in Home Assistant. One automation is optional: [waking the screen with a motion sensor](#wake-the-screen-with-a-motion-sensor).
@@ -250,8 +252,8 @@ Left / Right turn the ring, Space presses it, N jumps to the next of the 14 scre
 | The picture is upside down or on its side | `display_rotation` |
 | Wrong colours | Red and blue swapped: `display_color_order: RGB`. Negative picture: `display_invert_colors: "false"` |
 | Stays on *Connecting*, then *Offline* | The dial is not added to Home Assistant yet, the API key differs, or `tankwise_prefix` does not match your entities (the dial needs `sensor.<prefix>_available_liters`) |
-| Every order ends in *Not applied* | *Allow the device to perform Home Assistant actions* is off (step 6), or TankWise refused the order: see the Home Assistant log |
-| The Plan screen shows `--` | Same setting as above: the plan is read with the `tankwise.get_plan` action. A line `Plan not received` in the log says why it could not be read |
+| Every order ends in *Not applied* | *Allow the device to perform Home Assistant actions* is off (step 6), TankWise is older than 0.34.0 (this version calls `tankwise_heater.boost` and `tankwise_heater.cancel_boost`; the Home Assistant log says the action was not found), or TankWise refused the order: see the Home Assistant log |
+| The Plan screen shows `--` | Same setting as above: the plan is read with the `tankwise_heater.get_plan` action, which needs TankWise 0.34.0 or later. A line `Plan not received` in the log says why it could not be read |
 | After an update over WiFi the old version is back | The dial lost power less than a minute after the update, so ESPHome took it as failed and went back. Update again and leave it powered for two minutes |
 | The LEDs go dark with the screen, or never do | `led_off_delay` |
 | The ring goes the wrong way, or needs two clicks | `ring_reversed`, `ring_resolution` |

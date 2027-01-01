@@ -160,7 +160,7 @@ def test_the_template_does_not_end_in_tojson():
 
 def test_the_action_asks_for_the_response():
     action = fetch_plan_action()
-    assert action["action"] == "tankwise.get_plan"
+    assert action["action"] == "tankwise_heater.get_plan"
     assert action["capture_response"] is True
     assert "twd::read_plan(twd::dial().plan, response)" in action["on_success"][0]["lambda"]
 

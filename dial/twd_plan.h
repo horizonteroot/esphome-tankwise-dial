@@ -25,7 +25,7 @@ namespace twd {
 // 0, which would be shown as a real cost or temperature.
 inline float plan_number(JsonVariantConst v) { return v.is<float>() ? v.as<float>() : NA; }
 
-// Fills `plan` from the answer to tankwise.get_plan. Returns false, and leaves `plan` as it
+// Fills `plan` from the answer to tankwise_heater.get_plan. Returns false, and leaves `plan` as it
 // was, when the answer is not the wrapped object described above.
 inline bool read_plan(Plan &plan, JsonObjectConst answer) {
   JsonObjectConst data = answer["response"].as<JsonObjectConst>();
